@@ -15,7 +15,7 @@ A voice-first digital health platform for **patients**, **doctors** and **ASHA w
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-local-003B57?logo=sqlite&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Pipecat](https://img.shields.io/badge/Pipecat-1.17-6E56CF)
 ![Sarvam AI](https://img.shields.io/badge/Sarvam%20AI-Saaras%20%C2%B7%20Bulbul-FF7A00)
@@ -152,7 +152,7 @@ An extra seeded patient, `ravi@sushra.in` (`9000000002`), shares records with no
 |---|---|
 | **Frontend** | Next.js 15 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · Framer Motion · Lucide icons · Noto Sans Telugu / Devanagari fonts |
 | **App backend** | Next.js Route Handlers · Zod validation · HMAC-signed httpOnly session cookies · scrypt password hashing |
-| **Database** | Prisma 7 ORM · SQLite (via `better-sqlite3` adapter) — schema portable to PostgreSQL |
+| **Database** | PostgreSQL · Prisma 7 ORM (via the `@prisma/adapter-pg` driver adapter) |
 | **Browser voice** | Web Speech API (speech recognition + synthesis) · deterministic Telugu/Hindi/English intent engine |
 | **Studio voice agent** | Python · FastAPI · Uvicorn · Pipecat 1.17 · WebSocket transport (SmallWebRTC for local use) · Silero VAD · Sarvam AI Saaras (STT) & Bulbul (TTS) · Groq LLM with tool calling |
 | **Optional LLM fallback** | Anthropic API (server-side only) for unusual phrasings and AI-worded explanations, after user consent |
@@ -183,7 +183,7 @@ flowchart LR
         API --> FHIR
     end
 
-    DB[("SQLite via Prisma 7<br/>users · records · lab results<br/>consents · appointments · audit")]
+    DB[("PostgreSQL via Prisma 7<br/>users · records · lab results<br/>consents · appointments · audit")]
 
     subgraph Py["🐍 Studio voice agent (optional, Python)"]
         FAST["FastAPI signalling<br/>server.py"]
@@ -230,14 +230,17 @@ flowchart LR
 git clone https://github.com/chintagadaharshini/Sushra-Ai.git
 cd Sushra-Ai
 
-# 2. Create your local environment file
-copy .env.example .env
-#    Open .env and set SESSION_SECRET to any long random string
+# 2. Start PostgreSQL (any PostgreSQL 14+ works; Docker shown here)
+docker run -d --name sushra-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=sushra -p 5432:5432 postgres:16
 
-# 3. Install dependencies (also generates the Prisma client)
+# 3. Create your local environment file
+copy .env.example .env
+#    Open .env: set SESSION_SECRET to any long random string; DATABASE_URL already matches the Docker command
+
+# 4. Install dependencies (also generates the Prisma client)
 npm install
 
-# 4. Create the SQLite database and load the demo data
+# 5. Create the tables and load the demo data
 npm run setup
 ```
 
@@ -247,17 +250,21 @@ npm run setup
 ```bash
 git clone https://github.com/chintagadaharshini/Sushra-Ai.git
 cd Sushra-Ai
+docker run -d --name sushra-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=sushra -p 5432:5432 postgres:16
 cp .env.example .env
 npm install
 npm run setup
 ```
 </details>
 
-> **If `npm run setup` fails because your network blocks Prisma's engine download**, use the offline route instead:
+> **If `npm run setup` fails because your network blocks Prisma's engine download**, use the offline route instead
+> (it recreates the schema in the `DATABASE_URL` database, deleting existing data):
 > ```powershell
 > node scripts/apply-migrations-offline.mjs
 > npm run db:seed
 > ```
+> Unit tests use a separate database: create it once with `docker exec sushra-db createdb -U postgres sushra_test`
+> and set `TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/sushra_test`.
 > Reset the demo data at any time with `npm run db:seed`.
 
 ---
@@ -270,7 +277,7 @@ Copy the provided templates — **never commit your real `.env` files** (they ar
 
 | Variable | Required? | Purpose |
 |---|---|---|
-| `DATABASE_URL` | ✅ | SQLite file path. Default `file:./dev.db` |
+| `DATABASE_URL` | ✅ | PostgreSQL connection string, e.g. `postgresql://postgres:postgres@localhost:5432/sushra` |
 | `SESSION_SECRET` | ✅ | Long random string used to sign session cookies |
 | `DATA_MODE` | optional | `local` (default) or `abdm_sandbox` (stub — fails safely, see limitations) |
 | `ABDM_BASE_URL`, `ABDM_CLIENT_ID`, `ABDM_CLIENT_SECRET` | optional | Reserved for a future ABDM sandbox integration |
@@ -293,7 +300,7 @@ Copy the provided templates — **never commit your real `.env` files** (they ar
 | `HOST`, `PORT` | optional | Default `127.0.0.1` and `7860` |
 
 ### Dependencies
-- **Web app:** declared in `package.json` (installed with `npm install`). Key packages: `next`, `react`, `@prisma/client`, `@prisma/adapter-better-sqlite3`, `better-sqlite3`, `zod`, `@pipecat-ai/client-js`, `@pipecat-ai/websocket-transport`.
+- **Web app:** declared in `package.json` (installed with `npm install`). Key packages: `next`, `react`, `@prisma/client`, `@prisma/adapter-pg`, `pg`, `zod`, `@pipecat-ai/client-js`, `@pipecat-ai/websocket-transport`.
 - **Voice agent:** declared in `voice-agent/requirements.txt` — `pipecat-ai[sarvam,groq,webrtc,silero,websocket]==1.17.0`, `fastapi`, `uvicorn`, `python-dotenv`, `pydantic`, `pytest`, `pytest-asyncio`.
 
 ---
@@ -366,7 +373,6 @@ cd voice-agent; pytest -q  # Python tool-validation tests
 - Doctor registration numbers are not checked against a medical council; ASHA IDs are self-declared. No OTP login, account verification or password reset.
 - Appointment requests are not confirmed by any facility workflow. The facility directory is fictional.
 - FHIR export uses local demo codes (not validated LOINC/SNOMED).
-- SQLite is used for the demo; production would need PostgreSQL.
 
 Full details: **[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)**.
 

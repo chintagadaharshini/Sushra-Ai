@@ -7,7 +7,7 @@ export const GET = withPatient(async (_req, user) => {
   const appointments = await prisma.appointment.findMany({
     where: { patientId: user.profile!.id },
     include: { facility: { select: { id: true, name: true, city: true, isDemo: true } } },
-    orderBy: [{ scheduledAt: "asc" }, { createdAt: "desc" }],
+    orderBy: [{ scheduledAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }],
   });
   return json({ appointments });
 });

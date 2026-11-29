@@ -1,6 +1,18 @@
 # Deploying Sushra AI on Render
 
-Two Render **web services** from the same repository:
+A Render **PostgreSQL database** plus two **web services** from the same repository.
+
+## 1. Create the database
+
+Render Dashboard → **New → Postgres** → same region as the web app (e.g. Singapore) → instance type
+**Free** (or a paid one) → Create. When it is available, copy its **Internal Database URL**
+(`postgresql://…`), which works from Render services in the same region.
+
+Free Render Postgres databases have 1 GB of storage and **expire 30 days after creation**; Render
+then gives 14 days to upgrade before deleting the data. For a longer-lived free database, create one
+at Neon (neon.tech) or Supabase and use its connection string with `?sslmode=require`.
+
+## 2. Web services
 
 | | Web app (Next.js) | Voice agent (Python · Pipecat) |
 |---|---|---|
@@ -11,8 +23,9 @@ Two Render **web services** from the same repository:
 | Start command | `npm run start:prod` | `uvicorn server:app --host 0.0.0.0 --port $PORT --no-access-log` |
 | Health check path | `/api/health` | `/healthz` |
 
-`npm run start:prod` (`scripts/render-start.mjs`) prints a warning for every missing setting, applies
-migrations, seeds the sample accounts **only when the database is empty**, then starts Next.js.
+`npm run start:prod` (`scripts/render-start.mjs`) refuses to start without a PostgreSQL `DATABASE_URL`,
+warns about every other missing setting, applies migrations (`prisma migrate deploy`), seeds the sample
+accounts **only when the database is empty**, then starts Next.js.
 Do **not** run `npm run setup` or `npm run db:seed` in the start command: the seed wipes every table,
 so each restart would delete registered users and sign everyone out.
 
@@ -23,7 +36,7 @@ so each restart would delete registered users and sign everyone out.
 | Key | Value |
 |---|---|
 | `SESSION_SECRET` | random string, at least 16 characters (e.g. `openssl rand -hex 32`). Without it sign-in and registration are refused with a clear message. |
-| `DATABASE_URL` | `file:./prod.db` (free plan) or `file:/var/data/sushra.db` with a Render Disk mounted at `/var/data` |
+| `DATABASE_URL` | the Postgres **Internal Database URL** (Render) or an external `postgresql://…?sslmode=require` URL (Neon/Supabase) |
 | `VOICE_AGENT_URL` | public URL of the agent, e.g. `https://sushra-voiceai-agent.onrender.com` (no trailing slash) |
 | `VOICE_AGENT_SHARED_SECRET` | random string, **identical** on both services |
 | `NODE_VERSION` | `22` |
@@ -52,10 +65,9 @@ checks it with `VOICE_AGENT_SHARED_SECRET`. No TURN server is required.
 - Both services sleep after ~15 idle minutes. The first visit wakes the web app (~30 s); opening the
   assistant wakes the agent (the panel shows "Waking the Sarvam voice service…", up to ~60 s).
   Opening the site a minute before a demo avoids the wait.
-- The SQLite file is on the instance disk: accounts registered on the live site disappear when the
-  web service restarts or sleeps. The sample accounts (password `Sushra@123`) are always recreated.
-  For durable data: upgrade the web service to a paid instance, add a Disk mounted at `/var/data`,
-  and set `DATABASE_URL=file:/var/data/sushra.db`.
+- Accounts, records, consents and appointments are stored in PostgreSQL, so they survive restarts,
+  sleep and redeploys. The sample accounts (password `Sushra@123`) are created once, on an empty database.
+- Remember the 30-day expiry of a free Render Postgres database (see step 1).
 
 ## Verifying a deployment
 

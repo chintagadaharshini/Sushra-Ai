@@ -1,18 +1,28 @@
-// Fallback for networks that block Prisma's schema-engine download.
-// Applies prisma/migrations/*/migration.sql directly with better-sqlite3.
-// Prefer `npx prisma migrate deploy` whenever it works.
-import Database from "better-sqlite3";
+// Recreates the database schema by running prisma/migrations/*/migration.sql directly with `pg`.
+// For tests and environments where Prisma's migration engine cannot be downloaded.
+// DESTRUCTIVE: drops the "public" schema first. Use `npm run db:migrate` (prisma migrate deploy) for real databases.
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
 import "dotenv/config";
 
-const url = process.argv[2] ?? process.env.DATABASE_URL ?? "file:./dev.db";
-const file = url.replace(/^file:/, "");
-if (fs.existsSync(file)) fs.rmSync(file);
-const db = new Database(file);
-const dir = "prisma/migrations";
-for (const m of fs.readdirSync(dir).filter((d) => fs.statSync(path.join(dir, d)).isDirectory()).sort()) {
-  db.exec(fs.readFileSync(path.join(dir, m, "migration.sql"), "utf8"));
-  console.log("applied", m, "->", file);
+export async function applyMigrationsOffline(url = process.env.DATABASE_URL) {
+  if (!url) throw new Error("DATABASE_URL is not set");
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query('DROP SCHEMA IF EXISTS "public" CASCADE; CREATE SCHEMA "public";');
+    const dir = path.resolve("prisma/migrations");
+    for (const m of fs.readdirSync(dir).filter((d) => fs.statSync(path.join(dir, d)).isDirectory()).sort()) {
+      await client.query(fs.readFileSync(path.join(dir, m, "migration.sql"), "utf8"));
+    }
+  } finally {
+    await client.end();
+  }
 }
-db.close();
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await applyMigrationsOffline();
+  console.log("✔ Schema recreated from prisma/migrations");
+}

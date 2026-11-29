@@ -1,12 +1,12 @@
 // Role-based access against the seeded database: patients, doctors, ASHA workers.
 import { beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { activeCareConsent, canViewPatient, listCarePatients } from "@/server/care";
 import { ashaVisitSchema, assistedPatientSchema, doctorNoteSchema, registerSchema } from "@/lib/domain";
 import { consultationExplain, homeVisitExplain } from "@/lib/care-notes";
 
-const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: "file:./test.db" }) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 let doctorId = "", ashaId = "", lakshmi = "", ravi = "";
 
 beforeAll(async () => {

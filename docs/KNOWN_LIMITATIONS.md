@@ -32,7 +32,6 @@
 - Facility directory is fictional; there is no geolocation or live availability.
 
 ## Platform
-- SQLite for the demo. For PostgreSQL, switch the Prisma datasource and use `@prisma/adapter-pg`.
 - Sign-in is email/mobile + password with a signed cookie; there is no OTP or ABHA login.
 - The Studio voice server handles each session in-process (one Render instance); scale-out is out of scope.
-- **Render free plan:** both services sleep after ~15 idle minutes; the first request takes 30–60 s (the app shows "Waking the Sarvam voice service…"). The SQLite file lives on the instance disk, so accounts registered by users are lost when the web service restarts or sleeps; the sample accounts are recreated automatically. For persistent data attach a Render Disk (paid plan) — see docs/DEPLOYMENT.md.
+- **Render free plan:** both services sleep after ~15 idle minutes; the first request takes 30–60 s (the app shows "Waking the Sarvam voice service…"). Data lives in PostgreSQL and survives restarts; a **free Render Postgres database expires 30 days after creation** (14-day grace period to upgrade) — use a paid instance or another provider such as Neon for longer-lived data. See docs/DEPLOYMENT.md.

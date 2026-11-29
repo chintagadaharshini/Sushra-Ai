@@ -28,7 +28,7 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
   const pid = user.profile!.id;
   const [records, appts, events, consents, hb] = await Promise.all([
     getHealthDataProvider().listRecords(pid),
-    prisma.appointment.findMany({ where: { patientId: pid, status: { in: ["SCHEDULED", "REQUESTED"] } }, include: { facility: true }, orderBy: [{ scheduledAt: "asc" }, { preferredDate: "asc" }] }),
+    prisma.appointment.findMany({ where: { patientId: pid, status: { in: ["SCHEDULED", "REQUESTED"] } }, include: { facility: true }, orderBy: [{ scheduledAt: { sort: "asc", nulls: "first" } }, { preferredDate: { sort: "asc", nulls: "first" } }] }),
     prisma.auditEvent.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 7 }),
     prisma.consentRecord.findMany({ where: { patientId: pid, status: "GRANTED", purpose: "CARE_ACCESS", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, orderBy: { createdAt: "desc" } }),
     prisma.labResult.findMany({ where: { testCode: "HGB", record: { patientId: pid } }, include: { record: { select: { recordDate: true } } } }),

@@ -17,7 +17,7 @@ const nextConfig = {
   // Pin the workspace root: a stray package-lock.json in a parent folder (e.g. C:\\Users\\you)
   // otherwise makes Next watch the whole home directory.
   outputFileTracingRoot: projectRoot,
-  serverExternalPackages: ["better-sqlite3", "@prisma/adapter-better-sqlite3"],
+  serverExternalPackages: ["pg", "@prisma/adapter-pg"],
   poweredByHeader: false,
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];

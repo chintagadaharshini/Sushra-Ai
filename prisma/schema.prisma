@@ -1,7 +1,5 @@
-// Sushra AI — data model
-// SQLite for zero-config demo. All string "enum" columns are validated in
-// application code (src/lib/domain.ts) so the schema ports cleanly to PostgreSQL
-// (swap provider + adapter and convert to native enums if desired).
+// Sushra AI — data model (PostgreSQL)
+// String "enum" columns are validated in application code (src/lib/domain.ts).
 
 generator client {
   provider = "prisma-client"
@@ -9,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 model User {

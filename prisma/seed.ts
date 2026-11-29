@@ -1,13 +1,14 @@
 // Seeds sample accounts and records. All people, IDs and facilities are fictional.
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/server/crypto";
 
 export const SEED_PASSWORD = "Sushra@123";
 
-export async function seed(url = process.env.DATABASE_URL ?? "file:./dev.db") {
-  const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url }) });
+export async function seed(url = process.env.DATABASE_URL) {
+  if (!url) throw new Error("DATABASE_URL is not set");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   try {
     // Wipe in dependency order (seed database only)
     await prisma.auditEvent.deleteMany();
