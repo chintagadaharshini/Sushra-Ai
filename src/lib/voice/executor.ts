@@ -170,6 +170,9 @@ export async function executeIntent(intent: Intent, deps: ExecDeps): Promise<Tur
     case "OPEN_TIMELINE":
       if (role !== "PATIENT") return ok(t(lang, "careOpenRecordFirst"), lang, { ...base, tone: "warning" });
       return (await go(deps, "/timeline")) ? ok(t(lang, "openingTimeline"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+    case "OPEN_CARE_PLAN":
+      if (role !== "PATIENT") return (await go(deps, "/dashboard")) ? ok(t(lang, "careTasksOnDashboard"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+      return (await go(deps, "/care-plan")) ? ok(t(lang, "openingCarePlan"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
     case "OPEN_TRENDS":
       if (role !== "PATIENT") return ok(t(lang, "careOpenRecordFirst"), lang, { ...base, tone: "warning" });
       return (await go(deps, "/trends")) ? ok(t(lang, "openingTrends"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });

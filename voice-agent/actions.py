@@ -15,7 +15,7 @@ from typing import Any, Awaitable, Callable
 
 from pydantic import BaseModel, Field, ValidationError
 
-PAGES = ["dashboard", "records", "timeline", "trends", "profile", "appointments", "facilities", "help", "back", "patients", "register_patient"]
+PAGES = ["dashboard", "records", "timeline", "trends", "care_plan", "profile", "appointments", "facilities", "help", "back", "patients", "register_patient"]
 CATEGORIES = ["blood_test", "diabetes", "lipid", "thyroid", "consultation", "prescription", "chest_xray", "bp_log"]
 WHICH = ["latest", "oldest", "this", "1", "2", "3", "4", "5"]
 LANGS = ["en", "hi", "te"]
@@ -152,6 +152,7 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
             "records": {"type": "OPEN_HEALTH_RECORDS", "params": {}},
             "timeline": {"type": "OPEN_TIMELINE", "params": {}},
             "trends": {"type": "OPEN_TRENDS", "params": {}},
+            "care_plan": {"type": "OPEN_CARE_PLAN", "params": {}},
             "profile": {"type": "OPEN_PROFILE", "params": {}},
             "appointments": {"type": "OPEN_APPOINTMENTS", "params": {}},
             "facilities": {"type": "SEARCH_FACILITIES", "params": {}},

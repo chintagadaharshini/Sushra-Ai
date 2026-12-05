@@ -66,12 +66,13 @@ test("doctor sees a consenting patient, opens a report and adds a note", async (
   await page.getByLabel("Reason for visit").fill("Review of blood tests");
   await page.getByLabel("Plan (one item per line)").fill("Continue iron supplement");
   await page.getByRole("button", { name: "Save note" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved to Lakshmi Devi Konda");
+  await expect(page.getByRole("status").filter({ hasText: "Saved to Lakshmi Devi Konda" })).toContainText("Saved to Lakshmi Devi Konda");
   const newNote = page.getByRole("link", { name: /General Medicine Consultation(?! Summary)/ });
   await expect(newNote.first()).toBeVisible();
   await newNote.first().click();
   await expect(page.getByTestId("record-title")).toHaveText("General Medicine Consultation");
   await say(page, "explain it in Hindi");
+  await expect(page.getByRole("dialog", { name: "Voice assistant" }).getByText("explain it in Hindi")).toBeVisible();
   await expect(page.getByTestId("explanation")).toContainText("Review of blood tests");
   // patient-only pages are off-limits
   await page.goto("/records");
@@ -98,7 +99,7 @@ test("ASHA registers a patient (with consent) and records a home visit", async (
   await page.getByLabel("BP — lower").fill("90");
   await page.getByLabel("Notes").fill("Advised PHC visit for BP check");
   await page.getByRole("button", { name: "Save visit" }).click();
-  await expect(page.getByRole("status")).toContainText("Home visit saved");
+  await expect(page.getByRole("status").filter({ hasText: "Home visit saved" })).toBeVisible();
   // the new patient can sign in with mobile + temporary password and sees the visit
   await page.context().clearCookies();
   await login(page, `95${n}`, "Patient", temp);

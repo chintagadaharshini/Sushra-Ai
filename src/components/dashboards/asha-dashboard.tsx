@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { HeartHandshake, MapPin, Mic, UserPlus, Users } from "lucide-react";
 import { prisma } from "@/server/db";
+import { taskSummary } from "@/server/care-tasks";
+import { TaskSummaryCard } from "@/components/care/task-summary-card";
 import { listCarePatients } from "@/server/care";
 import type { SessionUser } from "@/server/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,7 +13,7 @@ import { formatDate, professionalVerification } from "@/lib/domain";
 export async function AshaDashboard({ user }: { user: SessionUser }) {
   const a = user.ashaProfile!;
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const patients = await listCarePatients(user.id);
+  const [patients, tasks] = await Promise.all([listCarePatients(user.id), taskSummary(user)]);
   const activeIds = patients.map((p) => p.patientId);
   const mine = { authorUserId: user.id, recordType: "HOME_VISIT" };
   const [visits, visitsThisMonth, lastVisits, registered] = await Promise.all([
@@ -64,6 +66,10 @@ export async function AshaDashboard({ user }: { user: SessionUser }) {
           </div>
         ))}
       </section>
+
+      <div className="mb-6">
+        <TaskSummaryCard title="My assigned follow-ups" tasks={tasks.all} empty="No follow-ups assigned to you." href="/patients" linkLabel="My patients" patientLinks testId="asha-followups" />
+      </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card className="self-start xl:col-span-2">

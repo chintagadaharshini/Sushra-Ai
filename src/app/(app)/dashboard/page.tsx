@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Activity, CalendarDays, FileHeart, Mic, ShieldCheck, AlertCircle, CheckCircle2, Users } from "lucide-react";
+import { Activity, CalendarDays, ClipboardList, FileHeart, Mic, ShieldCheck, AlertCircle, CheckCircle2, Users } from "lucide-react";
 import { getSessionUser, type SessionUser } from "@/server/session";
 import { prisma } from "@/server/db";
 import { getHealthDataProvider } from "@/server/abdm";
 import { activeConsentWhere } from "@/server/care";
+import { taskSummary } from "@/server/care-tasks";
+import { TaskSummaryCard } from "@/components/care/task-summary-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TryCommand, OpenAssistantButton } from "@/components/app/try-command";
@@ -27,13 +29,16 @@ export default async function DashboardPage() {
 
 async function PatientDashboard({ user }: { user: SessionUser }) {
   const pid = user.profile!.id;
-  const [records, appts, events, consents, hb] = await Promise.all([
+  const [records, appts, events, consents, hb, tasks] = await Promise.all([
     getHealthDataProvider().listRecords(pid),
     prisma.appointment.findMany({ where: { patientId: pid, status: { in: ["SCHEDULED", "REQUESTED"] } }, include: { facility: true }, orderBy: [{ scheduledAt: { sort: "asc", nulls: "first" } }, { preferredDate: { sort: "asc", nulls: "first" } }] }),
     prisma.auditEvent.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 7 }),
     prisma.consentRecord.findMany({ where: { patientId: pid, purpose: "CARE_ACCESS", ...activeConsentWhere() }, orderBy: { createdAt: "desc" } }),
     prisma.labResult.findMany({ where: { testCode: "HGB", record: { patientId: pid } }, include: { record: { select: { recordDate: true } } } }),
+    taskSummary(user),
   ]);
+  // Draw the reference band only if every report used the same lab range (never a made-up range).
+  const hbSameRange = hb.length > 0 && hb.every((h) => h.refLow === hb[0].refLow && h.refHigh === hb[0].refHigh && h.unit === hb[0].unit);
   const next = appts.find((a) => a.scheduledAt && a.scheduledAt > new Date());
   const flagged = records.filter((r) => r.abnormalCount > 0);
   const hbPoints = hb.map((h) => ({ date: h.record.recordDate.toISOString(), value: h.value! })).sort((a, b) => +new Date(a.date) - +new Date(b.date));
@@ -42,8 +47,8 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
 
   const stats = [
     { label: "Next appointment", value: next ? formatDate(next.scheduledAt!) : "None", sub: next ? next.department : "Book from Appointments", icon: CalendarDays, href: "/appointments" },
-    { label: "Health records", value: String(records.length), sub: `${records.filter((r) => r.recordType === "LAB_REPORT").length} lab reports`, icon: FileHeart, href: "/records" },
-    { label: "Reports with flagged values", value: String(flagged.length), sub: "Outside the lab's range", icon: AlertCircle, href: "/records?flagged=1" },
+    { label: "Health records", value: String(records.length), sub: `${records.filter((r) => r.recordType === "LAB_REPORT").length} lab reports${flagged.length ? ` · ${flagged.length} with flagged values` : ""}`, icon: FileHeart, href: "/records" },
+    { label: "My care plan", value: String(tasks.open.length), sub: tasks.overdue.length ? `${tasks.overdue.length} overdue` : tasks.open.length ? "follow-ups to do" : "Nothing pending", icon: ClipboardList, href: "/care-plan" },
     { label: "Care team", value: String(consents.length), sub: consents.length ? "can view your records" : "Share with your doctor", icon: Users, href: "/privacy" },
   ];
 
@@ -119,11 +124,12 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
             <CardHeader>
               <div>
                 <CardTitle>Haemoglobin over time</CardTitle>
-                <p className="text-sm text-muted">From your CBC reports · g/dL · shaded band is the lab&apos;s reference range</p>
+                <p className="text-sm text-muted">From your CBC reports · g/dL{hbSameRange ? " · shaded band is the lab's reference range" : ""}</p>
               </div>
+              <Link href="/trends" className="text-sm font-semibold text-brand-700 hover:underline">All health trends</Link>
             </CardHeader>
             <CardContent>
-              <TrendChart points={hbPoints} refLow={12} refHigh={15.5} unit="g/dL" label="Haemoglobin" />
+              <TrendChart points={hbPoints} refLow={hbSameRange ? hb[0].refLow : null} refHigh={hbSameRange ? hb[0].refHigh : null} unit="g/dL" label="Haemoglobin" />
             </CardContent>
           </Card>
         </div>
@@ -151,6 +157,7 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
             </CardContent>
           </Card>
 
+          <TaskSummaryCard title="Pending follow-ups" tasks={[...tasks.open, ...tasks.awaiting]} empty="No follow-ups from your doctor right now." href="/care-plan" linkLabel="My care plan" testId="patient-followups" />
           <Card>
             <CardHeader><CardTitle>My care team</CardTitle><Link href="/privacy" className="text-sm font-semibold text-brand-700 hover:underline">Manage</Link></CardHeader>
             <CardContent className="space-y-2">

@@ -37,6 +37,8 @@ export const R: Dict = {
   diaryNothingFound: { en: "I couldn't find a reading or symptom in that. You can say, for example: my weight is 62 kilos, or I have fever and cough.", hi: "मुझे इसमें कोई रीडिंग या लक्षण नहीं मिला। आप कह सकते हैं: मेरा वज़न 62 किलो है, या मुझे बुखार और खांसी है।", te: "అందులో రీడింగ్ గానీ లక్షణం గానీ కనబడలేదు. ఉదాహరణకు: నా బరువు 62 కిలోలు, లేదా నాకు జ్వరం, దగ్గు ఉంది అని చెప్పవచ్చు." },
   diaryPatientsOnly: { en: "The health diary is for patients. Record readings for a patient from their page during a visit.", hi: "हेल्थ डायरी मरीज़ों के लिए है। मरीज़ की रीडिंग उनके पेज से दर्ज करें।", te: "హెల్త్ డైరీ రోగుల కోసం. రోగి రీడింగ్‌లను వారి పేజీ నుండి నమోదు చేయండి." },
   openingTimeline: { en: "Opening your health timeline.", hi: "आपकी हेल्थ टाइमलाइन खोल रही हूँ।", te: "మీ హెల్త్ టైమ్‌లైన్ తెరుస్తున్నాను." },
+  openingCarePlan: { en: "Opening your care plan: follow-ups and referrals from your doctor.", hi: "आपका केयर प्लान खोल रही हूँ: डॉक्टर के फॉलो-अप और रेफ़रल।", te: "మీ కేర్ ప్లాన్ తెరుస్తున్నాను: మీ డాక్టర్ ఇచ్చిన ఫాలో-అప్‌లు, రెఫరల్స్." },
+  careTasksOnDashboard: { en: "Your follow-up tasks are on your dashboard.", hi: "आपके फॉलो-अप काम डैशबोर्ड पर हैं।", te: "మీ ఫాలో-అప్ పనులు డాష్‌బోర్డ్‌లో ఉన్నాయి." },
   openingTrends: { en: "Opening your health trends.", hi: "आपके स्वास्थ्य ट्रेंड खोल रही हूँ।", te: "మీ ఆరోగ్య ధోరణులు తెరుస్తున్నాను." },
   cancelled: { en: "Okay, cancelled. Nothing was changed.", hi: "ठीक है, रद्द कर दिया। कुछ नहीं बदला।", te: "సరే, రద్దు చేశాను. ఏమీ మార్చలేదు." },
   nothingToCancel: { en: "There's nothing to cancel right now.", hi: "अभी रद्द करने के लिए कुछ नहीं है।", te: "ఇప్పుడు రద్దు చేయడానికి ఏమీ లేదు." },

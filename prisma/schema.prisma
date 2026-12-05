@@ -52,6 +52,7 @@ model PatientProfile {
   consents         ConsentRecord[]
   measurements     HealthMeasurement[]
   symptoms         SymptomEntry[]
+  careTasks        CareTask[]
 }
 
 /// Self-declared registration number; verification against the medical council is pending.
@@ -264,4 +265,58 @@ model SymptomEntry {
   createdAt        DateTime       @default(now())
 
   @@index([patientId, notedAt])
+}
+
+/// Follow-up tasks and referrals created by a doctor (reusable foundation for closed-loop referral
+/// tracking, care-gap detection and aftercare). Every status change is recorded in CareTaskEvent.
+model CareTask {
+  id                 String          @id @default(cuid())
+  patientId          String
+  patient            PatientProfile  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  createdByUserId    String
+  /// ASHA worker responsible for follow-up (must have the patient's active consent when assigned)
+  assignedToUserId   String?
+  /// Consultation or medical record this task came from
+  sourceRecordId     String?
+  /// FOLLOW_UP_VISIT | LAB_TEST | REFERRAL | MEDICATION_REVIEW | HOME_VISIT | OTHER
+  type               String
+  title              String
+  description        String
+  /// Referral destination (department / facility), free text
+  referralTo         String?
+  dueDate            DateTime?
+  /// PENDING | IN_PROGRESS | PATIENT_REPORTED_DONE | VERIFIED | CANCELLED
+  status             String          @default("PENDING")
+  /// TRANSPORT | COST | APPOINTMENT_UNAVAILABLE | FORGOT | UNWELL | OTHER
+  patientBarrier     String?
+  barrierNote        String?
+  /// Professional's note when verifying completion
+  completionEvidence String?
+  patientReportedAt  DateTime?
+  verifiedAt         DateTime?
+  verifiedByUserId   String?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  events             CareTaskEvent[]
+
+  @@index([patientId, status])
+  @@index([assignedToUserId, status])
+  @@index([createdByUserId, status])
+}
+
+model CareTaskEvent {
+  id          String   @id @default(cuid())
+  taskId      String
+  task        CareTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actorUserId String
+  /// PATIENT | DOCTOR | ASHA
+  actorRole   String
+  /// CREATED | STARTED | PATIENT_REPORTED_DONE | BARRIER_REPORTED | VERIFIED | REOPENED | CANCELLED
+  action      String
+  fromStatus  String?
+  toStatus    String
+  note        String?
+  createdAt   DateTime @default(now())
+
+  @@index([taskId, createdAt])
 }

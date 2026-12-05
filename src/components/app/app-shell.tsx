@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CalendarDays, FileHeart, HelpCircle, Hospital, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, UserRound, X, AArrowUp, Mic, Users, UserPlus, History, LineChart } from "lucide-react";
+import { CalendarDays, FileHeart, HelpCircle, Hospital, LayoutDashboard, LogOut, Menu, Search, ShieldCheck, UserRound, X, AArrowUp, Mic, Users, UserPlus, History, LineChart, ClipboardList } from "lucide-react";
 import { Logo } from "./logo";
 import { VoiceAssistant } from "@/components/assistant/voice-assistant";
 import { useAssistant } from "@/lib/voice/store";
@@ -15,6 +15,7 @@ const NAV_BY_ROLE: Record<Role, { href: string; label: string; icon: typeof Layo
     { href: "/records", label: "Health Records", icon: FileHeart },
     { href: "/timeline", label: "Health Timeline", icon: History },
     { href: "/trends", label: "Health Trends", icon: LineChart },
+    { href: "/care-plan", label: "My Care Plan", icon: ClipboardList },
     { href: "/facilities", label: "Facilities", icon: Hospital },
     { href: "/appointments", label: "Appointments", icon: CalendarDays },
     { href: "/profile", label: "Profile & Preferences", icon: UserRound },

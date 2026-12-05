@@ -24,6 +24,7 @@ export const INTENT_TYPES = [
   "LOG_HEALTH_ENTRY",
   "OPEN_TIMELINE",
   "OPEN_TRENDS",
+  "OPEN_CARE_PLAN",
   // care-team roles (doctor / ASHA worker)
   "OPEN_PATIENTS",
   // safety + fallback
@@ -124,6 +125,7 @@ const L = {
   dateWord: ["date", "preferred date", "तारीख", "తేదీ"],
   patients: ["patients", "patient list", "my patients", "मरीज़", "मरीज", "मरीजों", "मरीज़ों", "रोगी", "రోగులు", "రోగుల", "రోగి", "పేషెంట్స్", "పేషెంట్ల", "పేషెంట్"],
   timeline: ["timeline", "health timeline", "history", "health history", "diary", "health diary", "टाइमलाइन", "इतिहास", "डायरी", "हेल्थ डायरी", "టైమ్‌లైన్", "టైమ్లైన్", "చరిత్ర", "డైరీ", "హెల్త్ డైరీ"],
+  carePlan: ["care plan", "my tasks", "pending tasks", "follow up", "follow-up", "follow ups", "follow-ups", "referral", "referrals", "to do", "केयर प्लान", "मेरे काम", "फॉलो अप", "फ़ॉलो-अप", "रेफ़रल", "रेफरल", "కేర్ ప్లాన్", "నా పనులు", "ఫాలో అప్", "ఫాలో-అప్", "రెఫరల్", "చేయాల్సినవి"],
   trends: ["trend", "trends", "graph", "graphs", "chart", "charts", "progress", "ट्रेंड", "ग्राफ़", "ग्राफ", "चार्ट", "ట్రెండ్", "ట్రెండ్స్", "గ్రాఫ్", "చార్ట్", "ధోరణి", "ధోరణులు"],
   registerPatient: ["register", "registration", "new patient", "add patient", "enroll", "enrol", "रजिस्टर", "नया मरीज़", "नया मरीज", "नए मरीज", "पंजीकरण", "నమోదు", "రిజిస్టర్", "కొత్త రోగి", "కొత్త పేషెంట్"],
 };
@@ -354,7 +356,8 @@ export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
   }
   if (mentionsRecords && anaphora && ctx.hasSelectedRecord && has(t, L.open)) return mk("OPEN_SPECIFIC_REPORT", { anaphora: true });
 
-  // 7b. Timeline / trends
+  // 7b. Care plan / timeline / trends
+  if (has(t, L.carePlan)) return mk("OPEN_CARE_PLAN");
   if (has(t, L.trends)) return mk("OPEN_TRENDS");
   if (has(t, L.timeline)) return mk("OPEN_TIMELINE");
 

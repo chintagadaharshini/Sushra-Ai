@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AlertCircle, ArrowLeft, ChevronRight, LineChart, ShieldCheck, UserRound } from "lucide-react";
 import { getSessionUser } from "@/server/session";
-import { activeCareConsent } from "@/server/care";
+import { activeCareConsent, activeConsentWhere } from "@/server/care";
+import { PatientCarePlan } from "@/components/care/patient-care-plan";
 import { getHealthDataProvider } from "@/server/abdm";
 import { prisma } from "@/server/db";
 import { audit } from "@/server/audit";
@@ -26,6 +27,11 @@ export default async function CarePatientPage({ params }: { params: Promise<{ id
   if (!patient) notFound();
   await audit({ userId: user.id, action: "PATIENT_VIEW", entity: "PatientProfile", entityId: id });
   const age = new Date().getFullYear() - patient.yearOfBirth;
+  // ASHA workers this patient currently shares with (the only ones a task may be assigned to).
+  const shares = user.role === "DOCTOR" ? await prisma.consentRecord.findMany({ where: { patientId: id, purpose: "CARE_ACCESS", grantedToUserId: { not: null }, ...activeConsentWhere() }, select: { grantedToUserId: true } }) : [];
+  const ashaOptions = shares.length
+    ? (await prisma.ashaProfile.findMany({ where: { userId: { in: shares.map((c) => c.grantedToUserId!) } }, select: { userId: true, fullName: true, village: true } })).map((a) => ({ userId: a.userId, name: `${a.fullName} (ASHA, ${a.village})` }))
+    : [];
 
   return (
     <div>
@@ -67,6 +73,9 @@ export default async function CarePatientPage({ params }: { params: Promise<{ id
         <div className="xl:col-span-2">
           <CareEntryForms patientId={id} role={user.role === "DOCTOR" ? "DOCTOR" : "ASHA"} patientName={patient.fullName} />
         </div>
+      </div>
+      <div className="mt-6">
+        <PatientCarePlan patientId={id} viewer={{ id: user.id, role: user.role === "DOCTOR" ? "DOCTOR" : "ASHA" }} ashaOptions={ashaOptions} recordOptions={records.slice(0, 20).map((r) => ({ id: r.id, label: `${r.title} · ${formatDate(r.recordDate)}` }))} />
       </div>
     </div>
   );

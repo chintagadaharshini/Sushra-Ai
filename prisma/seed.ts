@@ -12,6 +12,8 @@ export async function seed(url = process.env.DATABASE_URL) {
   try {
     // Wipe in dependency order (seed database only)
     await prisma.auditEvent.deleteMany();
+    await prisma.careTaskEvent.deleteMany();
+    await prisma.careTask.deleteMany();
     await prisma.healthMeasurement.deleteMany();
     await prisma.symptomEntry.deleteMany();
     await prisma.doctorProfile.deleteMany();
@@ -335,6 +337,25 @@ export async function seed(url = process.env.DATABASE_URL) {
         diary("2026-11-18T08:00:00+05:30", { kind: "WEIGHT", value: 63.8, unit: "kg" }),
       ],
     });
+
+    // Fictional care tasks (dates relative to seeding so "overdue" stays meaningful in a demo).
+    const day = 864e5;
+    const task = async (d: { type: string; title: string; description: string; referralTo?: string; due: number; status: string; assign?: boolean; barrier?: string; barrierNote?: string }) => {
+      const events: { actorUserId: string; actorRole: string; action: string; toStatus: string; createdAt: Date }[] = [{ actorUserId: doctor.id, actorRole: "DOCTOR", action: "CREATED", toStatus: "PENDING", createdAt: new Date(Date.now() - 12 * day) }];
+      if (d.status === "PATIENT_REPORTED_DONE") events.push({ actorUserId: lakshmi.id, actorRole: "PATIENT", action: "PATIENT_REPORTED_DONE", toStatus: d.status, createdAt: new Date(Date.now() - day) });
+      if (d.barrier) events.push({ actorUserId: lakshmi.id, actorRole: "PATIENT", action: "BARRIER_REPORTED", toStatus: d.status, createdAt: new Date(Date.now() - 2 * day) });
+      await prisma.careTask.create({
+        data: {
+          patientId: L, createdByUserId: doctor.id, assignedToUserId: d.assign ? asha.id : null, type: d.type, title: d.title, description: d.description, referralTo: d.referralTo,
+          dueDate: new Date(Date.now() + d.due * day), status: d.status, patientBarrier: d.barrier, barrierNote: d.barrierNote,
+          patientReportedAt: d.status === "PATIENT_REPORTED_DONE" ? new Date(Date.now() - day) : null, createdAt: new Date(Date.now() - 12 * day),
+          events: { create: events },
+        },
+      });
+    };
+    await task({ type: "LAB_TEST", title: "Repeat CBC after iron course", description: "Get a complete blood count done to check haemoglobin after 4 weeks of iron tablets.", due: -3, status: "PENDING", assign: true, barrier: "TRANSPORT", barrierNote: "No bus to the lab on weekdays" });
+    await task({ type: "REFERRAL", title: "Diabetes clinic review", description: "HbA1c 7.1%. Please visit the diabetes clinic for a treatment review.", referralTo: "Diabetology OPD, Krishna River Hospital", due: 10, status: "PENDING", assign: true });
+    await task({ type: "FOLLOW_UP_VISIT", title: "BP check at PHC", description: "Get your blood pressure checked at the PHC and bring your home readings.", due: -1, status: "PATIENT_REPORTED_DONE", assign: true });
 
     await prisma.auditEvent.createMany({
       data: [
