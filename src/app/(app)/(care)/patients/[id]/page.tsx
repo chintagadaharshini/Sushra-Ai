@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { AlertCircle, ArrowLeft, ChevronRight, ShieldCheck, UserRound } from "lucide-react";
+import { AlertCircle, ArrowLeft, ChevronRight, LineChart, ShieldCheck, UserRound } from "lucide-react";
 import { getSessionUser } from "@/server/session";
 import { activeCareConsent } from "@/server/care";
 import { getHealthDataProvider } from "@/server/abdm";
@@ -37,6 +37,7 @@ export default async function CarePatientPage({ params }: { params: Promise<{ id
           <p className="text-muted">{patient.gender} · {age} years · {patient.city ?? patient.state}{patient.bloodGroup ? ` · Blood group ${patient.bloodGroup}` : ""} · Health ID {patient.healthId}</p>
         </div>
         <Badge tone="brand"><ShieldCheck aria-hidden />Shared with you{consent.expiresAt ? ` until ${formatDate(consent.expiresAt)}` : ""}</Badge>
+        <Link href={`/patients/${id}/timeline`} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-canvas px-4 text-sm font-semibold hover:border-brand-300"><LineChart className="size-4" aria-hidden />Timeline &amp; trends</Link>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">

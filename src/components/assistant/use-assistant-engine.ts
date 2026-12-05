@@ -2,7 +2,7 @@
 // Wires the pure executor to the real app: router, API, forms, speech.
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { useAssistant } from "@/lib/voice/store";
+import { useAssistant, type DiaryEntry } from "@/lib/voice/store";
 import { executeIntent, handleUtterance, type ExecDeps, type TurnResult } from "@/lib/voice/executor";
 import { formRegistry } from "@/lib/voice/form-bridge";
 import { WebSpeechRecognizer, SPEECH_ERROR_TEXT, type SpeechErrorCode } from "@/lib/voice/speech";
@@ -84,6 +84,12 @@ export function useAssistantEngine() {
         audit: (action, outcome, entityId) => {
           void fetch("/api/audit", { method: "POST", headers: VOICE_HEADERS, body: JSON.stringify({ action, outcome, ...(entityId ? { entityId } : {}) }) }).catch(() => {});
         },
+        saveDiary: async (entry: DiaryEntry) => {
+          const body = entry.type === "measurement" ? { type: "measurement", measurement: entry.measurement } : { type: "symptom", codes: entry.codes, description: entry.description };
+          const saved = await api<{ id: string }>("/api/diary", { method: "POST", body: JSON.stringify(body) });
+          router.refresh(); // timeline / dashboard show the new entry
+          return saved;
+        },
         interpret: async (text: string, lang: Lang): Promise<Intent | null> => {
           const r = await api<{ configured: boolean; intent: unknown }>("/api/assistant/interpret", { method: "POST", body: JSON.stringify({ text: text.slice(0, 300), lang }) });
           if (!r.configured || !r.intent) return null;
@@ -161,6 +167,9 @@ export function useAssistantEngine() {
       let result: TurnResult;
       if (a?.kind === "reply" && typeof a.text === "string" && /^(yes|no|[1-5])$/.test(a.text)) {
         result = await handleUtterance(a.text, deps);
+      } else if (a?.kind === "diary" && typeof a.text === "string" && a.text.trim()) {
+        // Studio voice: the agent passes the user's own words; values are parsed here, deterministically.
+        result = await executeIntent({ type: "LOG_HEALTH_ENTRY", params: { diaryText: a.text.trim().slice(0, 300) } }, deps);
       } else if (a?.kind === "intent") {
         const parsed = intentSchema.safeParse(a.intent);
         if (!parsed.success || parsed.data.type === "UNKNOWN") return { ok: false, error: "Rejected: invalid action" };

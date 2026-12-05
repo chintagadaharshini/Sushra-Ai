@@ -3,6 +3,7 @@
 // safe to use for critical actions. An optional LLM may *propose* an intent for
 // unknown utterances, but its output is validated against `intentSchema`.
 import { z } from "zod";
+import { parseMeasurement, parseSymptoms } from "../health-diary";
 import { CITIES, DEPARTMENTS, LANGS, TEXT_SCALES, containsSensitive, type CityId, type Lang } from "../domain";
 
 export const INTENT_TYPES = [
@@ -19,6 +20,10 @@ export const INTENT_TYPES = [
   "GO_BACK",
   "CHANGE_LANGUAGE",
   "CANCEL_ACTION",
+  // health diary + timeline (patients)
+  "LOG_HEALTH_ENTRY",
+  "OPEN_TIMELINE",
+  "OPEN_TRENDS",
   // care-team roles (doctor / ASHA worker)
   "OPEN_PATIENTS",
   // safety + fallback
@@ -50,6 +55,9 @@ export const intentSchema = z.object({
       openHelpPage: z.boolean().optional(),
       reportsOnly: z.boolean().optional(), // "report" (lab/imaging) rather than any record
       register: z.boolean().optional(), // OPEN_PATIENTS: open the registration form
+      // LOG_HEALTH_ENTRY: the person's own words. Values are always re-parsed deterministically from
+      // this text (src/lib/health-diary.ts) and confirmed on screen; nothing else carries numbers.
+      diaryText: z.string().max(300).optional(),
     })
     .strict()
     .default({}),
@@ -115,6 +123,8 @@ const L = {
   departmentWord: ["department", "speciality", "specialty", "विभाग", "విభాగం", "డిపార్ట్‌మెంట్"],
   dateWord: ["date", "preferred date", "तारीख", "తేదీ"],
   patients: ["patients", "patient list", "my patients", "मरीज़", "मरीज", "मरीजों", "मरीज़ों", "रोगी", "రోగులు", "రోగుల", "రోగి", "పేషెంట్స్", "పేషెంట్ల", "పేషెంట్"],
+  timeline: ["timeline", "health timeline", "history", "health history", "diary", "health diary", "टाइमलाइन", "इतिहास", "डायरी", "हेल्थ डायरी", "టైమ్‌లైన్", "టైమ్లైన్", "చరిత్ర", "డైరీ", "హెల్త్ డైరీ"],
+  trends: ["trend", "trends", "graph", "graphs", "chart", "charts", "progress", "ट्रेंड", "ग्राफ़", "ग्राफ", "चार्ट", "ట్రెండ్", "ట్రెండ్స్", "గ్రాఫ్", "చార్ట్", "ధోరణి", "ధోరణులు"],
   registerPatient: ["register", "registration", "new patient", "add patient", "enroll", "enrol", "रजिस्टर", "नया मरीज़", "नया मरीज", "नए मरीज", "पंजीकरण", "నమోదు", "రిజిస్టర్", "కొత్త రోగి", "కొత్త పేషెంట్"],
 };
 
@@ -280,6 +290,16 @@ export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
   const city = findCity(t);
   const anaphora = has(t, L.anaphora);
 
+  // 1b. Health diary: a reading with a number ("bp 130 over 85", "शुगर 140"), or symptoms the person
+  //     says they have. Warning signs always route here so emergency guidance is given.
+  if (!has(t, L.explain)) {
+    const m = parseMeasurement(raw);
+    const hasNumber = /[0-9०-९౦-౯]/.test(raw);
+    const sym = parseSymptoms(raw);
+    if ((m && (m.ok || hasNumber)) || (sym.codes.length > 0 && (sym.cued || sym.redFlag) && !has(t, L.records) && !has(t, L.open)))
+      return mk("LOG_HEALTH_ENTRY", { diaryText: raw.trim().slice(0, 300) });
+  }
+
   // 2. Explain (before language-change, so "explain it in Telugu" is not a language switch)
   if (has(t, L.explain)) {
     return mk("EXPLAIN_REPORT", { category, ordinal, anaphora: anaphora || (!category && !ordinal), targetLang: langMention, reportsOnly: reportsOnly(t) || undefined });
@@ -333,6 +353,10 @@ export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
     return mk("OPEN_SPECIFIC_REPORT", { category, ordinal, reportsOnly: reportsOnly(t) || undefined });
   }
   if (mentionsRecords && anaphora && ctx.hasSelectedRecord && has(t, L.open)) return mk("OPEN_SPECIFIC_REPORT", { anaphora: true });
+
+  // 7b. Timeline / trends
+  if (has(t, L.trends)) return mk("OPEN_TRENDS");
+  if (has(t, L.timeline)) return mk("OPEN_TIMELINE");
 
   // 8. Records list
   if (mentionsRecords) return mk("OPEN_HEALTH_RECORDS");

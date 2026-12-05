@@ -52,7 +52,7 @@ def test_every_tool_spec_is_handled():
             args = {"which": "latest"}
         if spec["name"] == "propose_form_change":
             args = {"field": "textScale", "value": "large"}
-        assert tool_to_action(spec["name"], args)["kind"] in ("intent", "reply")
+        assert tool_to_action(spec["name"], args)["kind"] in ("intent", "reply", "diary")
 
 
 def test_bridge_round_trip_and_timeout():
@@ -73,3 +73,21 @@ def test_bridge_round_trip_and_timeout():
         assert timed_out["ok"] is False
 
     asyncio.run(run())
+
+
+def test_log_health_entry_passes_only_the_users_words():
+    a = tool_to_action("log_health_entry", {"user_words": "  my bp is 130 over 85  "})
+    assert a == {"kind": "diary", "text": "my bp is 130 over 85"}
+    assert len(tool_to_action("log_health_entry", {"user_words": "x" * 500})["text"]) == 300
+
+
+def test_log_health_entry_requires_words():
+    import pytest
+
+    with pytest.raises(ActionError):
+        tool_to_action("log_health_entry", {})
+
+
+def test_timeline_and_trends_pages():
+    assert tool_to_action("go_to_page", {"page": "timeline"})["intent"]["type"] == "OPEN_TIMELINE"
+    assert tool_to_action("go_to_page", {"page": "trends"})["intent"]["type"] == "OPEN_TRENDS"

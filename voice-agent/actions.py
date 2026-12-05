@@ -15,7 +15,7 @@ from typing import Any, Awaitable, Callable
 
 from pydantic import BaseModel, Field, ValidationError
 
-PAGES = ["dashboard", "records", "profile", "appointments", "facilities", "help", "back", "patients", "register_patient"]
+PAGES = ["dashboard", "records", "timeline", "trends", "profile", "appointments", "facilities", "help", "back", "patients", "register_patient"]
 CATEGORIES = ["blood_test", "diabetes", "lipid", "thyroid", "consultation", "prescription", "chest_xray", "bp_log"]
 WHICH = ["latest", "oldest", "this", "1", "2", "3", "4", "5"]
 LANGS = ["en", "hi", "te"]
@@ -74,6 +74,16 @@ TOOL_SPECS: list[dict[str, Any]] = [
             "value": {"type": "string", "description": "New value. city: a supported city; preferredLanguage: en|hi|te; textScale: normal|large|xlarge; voiceResponses: true|false; department: e.g. Cardiology; preferredDate: YYYY-MM-DD."},
         },
         "required": ["field", "value"],
+    },
+    {
+        "name": "log_health_entry",
+        "description": (
+            "Patients only. When the user reports a home reading (blood pressure, blood sugar, weight) or symptoms they have, "
+            "pass their own words unchanged. The app extracts the values itself, shows them and asks the user to confirm; "
+            "nothing is saved until they say yes. Never put numbers the user did not say."
+        ),
+        "properties": {"user_words": {"type": "string", "description": "The user's sentence exactly as they said it (max 300 characters)."}},
+        "required": ["user_words"],
     },
     {
         "name": "reply_to_app_prompt",
@@ -140,6 +150,8 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         mapping = {
             "dashboard": {"type": "NAVIGATE_DASHBOARD", "params": {}},
             "records": {"type": "OPEN_HEALTH_RECORDS", "params": {}},
+            "timeline": {"type": "OPEN_TIMELINE", "params": {}},
+            "trends": {"type": "OPEN_TRENDS", "params": {}},
             "profile": {"type": "OPEN_PROFILE", "params": {}},
             "appointments": {"type": "OPEN_APPOINTMENTS", "params": {}},
             "facilities": {"type": "SEARCH_FACILITIES", "params": {}},
@@ -205,6 +217,12 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         elif field == "textScale":
             _check(v, ["normal", "large", "xlarge"], "textScale")
         return {"kind": "intent", "intent": {"type": "UPDATE_FORM_FIELD", "params": {"field": field, "value": v}}}
+
+    if name == "log_health_entry":
+        words = str(args.get("user_words", "")).strip()
+        if not words:
+            raise ActionError("user_words is required")
+        return {"kind": "diary", "text": words[:300]}
 
     if name == "reply_to_app_prompt":
         ans = args.get("answer")

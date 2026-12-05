@@ -233,3 +233,95 @@ describe("care-team roles (doctor / ASHA)", () => {
     expect((await handleUtterance("open my patients", p.deps)).intent).toBe("OPEN_PATIENTS");
   });
 });
+
+describe("voice health diary (parse → confirm → save → verify)", () => {
+  const withSave = (lang: Lang = "en", impl?: (e: unknown) => Promise<{ id: string }>) => {
+    const h = harness({ lang });
+    const saved: unknown[] = [];
+    const saveDiary = vi.fn(impl ?? (async (e: unknown) => { saved.push(e); return { id: "m1" }; }));
+    h.deps.api.saveDiary = saveDiary; // keep the harness's live ctx getter (a spread would snapshot it)
+    return { h, deps: h.deps, saved, saveDiary };
+  };
+
+  it("BP by voice: asks to confirm the parsed values, saves only after yes", async () => {
+    const { deps, saved, saveDiary } = withSave();
+    const r1 = await handleUtterance("My blood pressure today is 130 over 85", deps);
+    expect(r1.pending).toMatchObject({ kind: "confirm", diary: { type: "measurement", measurement: { kind: "BLOOD_PRESSURE", systolic: 130, diastolic: 85, unit: "mmHg" } } });
+    expect(r1.say).toMatch(/130\/85 mmHg/);
+    expect(saveDiary).not.toHaveBeenCalled();
+    const r2 = await handleUtterance("yes", deps);
+    expect(saved).toEqual([{ type: "measurement", measurement: { kind: "BLOOD_PRESSURE", systolic: 130, diastolic: 85, unit: "mmHg" } }]);
+    expect(r2.tone).toBe("success");
+  });
+
+  it("saying no saves nothing", async () => {
+    const { deps, saveDiary } = withSave("te");
+    await handleUtterance("నా బీపీ 130 బై 85", deps);
+    const r = await handleUtterance("వద్దు", deps);
+    expect(saveDiary).not.toHaveBeenCalled();
+    expect(r.intent).toBe("CANCEL_ACTION");
+  });
+
+  it("Hindi glucose without fasting/after-food is marked random and says so", async () => {
+    const { deps } = withSave("hi");
+    const r = await handleUtterance("मेरी शुगर 140 है", deps);
+    expect(r.pending).toMatchObject({ diary: { measurement: { kind: "GLUCOSE", value: 140, context: "RANDOM" } } });
+    expect(r.say).toMatch(/रैंडम/);
+  });
+
+  it("an incomplete reading asks again and never guesses", async () => {
+    const { deps, saveDiary } = withSave();
+    const r = await handleUtterance("my bp is 130", deps);
+    expect(r.pending).toBeUndefined();
+    expect(r.tone).toBe("warning");
+    expect(r.say).toMatch(/say it again/i);
+    expect(saveDiary).not.toHaveBeenCalled();
+  });
+
+  it("warning signs get emergency guidance first, before any confirmation", async () => {
+    const { deps } = withSave();
+    const r = await handleUtterance("I have chest pain since morning", deps);
+    expect(r.say.startsWith("This could be serious.")).toBe(true);
+    expect(r.say).toMatch(/108/);
+    expect(r.pending).toMatchObject({ diary: { type: "symptom", codes: ["CHEST_PAIN"] } });
+  });
+
+  it("a very high reading includes care-seeking guidance", async () => {
+    const { deps } = withSave();
+    const r = await handleUtterance("bp 190 over 120", deps);
+    expect(r.say).toMatch(/outside the usual range[\s\S]*108/);
+  });
+
+  it("a failed save is reported, not claimed as done", async () => {
+    const { deps } = withSave("en", async () => { throw new Error("HTTP_500"); });
+    await handleUtterance("weight 62 kg", deps);
+    const r = await handleUtterance("yes", deps);
+    expect(r.tone).toBe("error");
+    expect(r.say).toMatch(/Nothing was recorded/);
+  });
+
+  it("an LLM cannot propose diary values", async () => {
+    const h = harness();
+    const saveDiary = vi.fn();
+    const interpret = vi.fn(async () => ({ type: "LOG_HEALTH_ENTRY" as const, params: { diaryText: "bp 120 over 80" } }));
+    Object.assign(h.deps.api, { saveDiary, interpret });
+    const r = await handleUtterance("please note what I told the nurse", h.deps);
+    expect(interpret).toHaveBeenCalled();
+    expect(r.pending).toBeUndefined();
+    expect(r.intent).toBe("UNKNOWN");
+  });
+
+  it("open my record still means records, not the diary", async () => {
+    const { h, deps } = withSave();
+    await handleUtterance("show my bp report", deps);
+    expect(h.path).toBe("/records/bp");
+  });
+
+  it("timeline and trends navigation", async () => {
+    const { h, deps } = withSave("te");
+    await handleUtterance("నా హెల్త్ టైమ్‌లైన్ చూపించు", deps);
+    expect(h.path).toBe("/timeline");
+    await handleUtterance("show my health trends", deps);
+    expect(h.path).toBe("/trends");
+  });
+});

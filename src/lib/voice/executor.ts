@@ -6,7 +6,8 @@ import type { Explanation } from "../explain";
 import { intentSchema, parseChoice, parseConfirmation, recognize, type FormField, type Intent, type RecordCategory } from "./intents";
 import { CATEGORY_LABELS, DIR_WORDS, EDGE_WORDS, FIELD_LABELS, VALUE_LABELS, pageHelp, t } from "./responses";
 import type { FormBridge, FormId } from "./form-bridge";
-import type { ChoiceOption, ConversationContext, Pending, PendingChoice, PendingConfirm } from "./store";
+import type { ChoiceOption, ConversationContext, DiaryEntry, Pending, PendingChoice, PendingConfirm } from "./store";
+import { formatMeasurement, measurementKindLabel, measurementWarning, parseMeasurement, parseSymptoms, symptomLabel } from "../health-diary";
 
 export interface ExecDeps {
   lang: Lang;
@@ -26,6 +27,8 @@ export interface ExecDeps {
     listRecords(): Promise<RecordSummaryDTO[]>;
     explain(recordId: string, lang: Lang): Promise<Explanation>;
     audit(action: string, outcome: "SUCCESS" | "DENIED" | "FAILED", entityId?: string): void;
+    /** Saves a confirmed health-diary entry (patient-reported); resolves with the stored id. */
+    saveDiary?(entry: DiaryEntry): Promise<{ id: string }>;
     /** Optional LLM fallback: proposes an intent for utterances the deterministic router can't map. */
     interpret?(text: string, lang: Lang): Promise<Intent | null>;
   };
@@ -82,7 +85,7 @@ export async function handleUtterance(text: string, deps: ExecDeps): Promise<Tur
     const c = parseConfirmation(trimmed);
     if (c === "yes") {
       deps.setCtx({ pending: undefined });
-      return applyConfirmedField(pending, deps);
+      return pending.diary ? saveDiaryEntry(pending.diary, deps) : applyConfirmedField(pending, deps);
     }
     if (c === "no" || recognize(trimmed).type === "CANCEL_ACTION") {
       deps.setCtx({ pending: undefined });
@@ -116,7 +119,8 @@ export async function handleUtterance(text: string, deps: ExecDeps): Promise<Tur
     // (confirmations, whitelists and verification still apply).
     const proposed = await deps.api.interpret(trimmed, lang).catch(() => null);
     const valid = proposed ? intentSchema.safeParse(proposed) : null;
-    if (valid?.success && valid.data.type !== "BLOCKED_SENSITIVE") intent = valid.data;
+    // Health values may only come from the deterministic parser over the person's own words.
+    if (valid?.success && valid.data.type !== "BLOCKED_SENSITIVE" && valid.data.type !== "LOG_HEALTH_ENTRY") intent = valid.data;
   }
 
   if (droppedPending) {
@@ -160,6 +164,15 @@ export async function executeIntent(intent: Intent, deps: ExecDeps): Promise<Tur
       }
       return ok(t(lang, "nothingToCancel"), lang, base);
 
+    case "LOG_HEALTH_ENTRY":
+      if (role !== "PATIENT") return ok(t(lang, "diaryPatientsOnly"), lang, { ...base, tone: "warning" });
+      return proposeDiaryEntry(p.diaryText ?? "", deps);
+    case "OPEN_TIMELINE":
+      if (role !== "PATIENT") return ok(t(lang, "careOpenRecordFirst"), lang, { ...base, tone: "warning" });
+      return (await go(deps, "/timeline")) ? ok(t(lang, "openingTimeline"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+    case "OPEN_TRENDS":
+      if (role !== "PATIENT") return ok(t(lang, "careOpenRecordFirst"), lang, { ...base, tone: "warning" });
+      return (await go(deps, "/trends")) ? ok(t(lang, "openingTrends"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
     case "NAVIGATE_DASHBOARD":
       return (await go(deps, "/dashboard")) ? ok(t(lang, "openingDashboard"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
 
@@ -472,25 +485,78 @@ function proposeFieldChange(intent: Intent, deps: ExecDeps): TurnResult {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Health diary: parse → (emergency guidance) → confirm → save → verify
+// ---------------------------------------------------------------------------
+export function proposeDiaryEntry(text: string, deps: ExecDeps): TurnResult {
+  const lang = deps.lang;
+  const base = { intent: "LOG_HEALTH_ENTRY" } as const;
+  const sym = parseSymptoms(text);
+  // Warning signs first: guidance is given before (and regardless of) saving anything.
+  const emergency = sym.redFlag ? `${t(lang, "emergency")} ` : "";
+  const m = parseMeasurement(text);
+  if (m && !m.ok) {
+    const kind = measurementKindLabel(m.kind, lang);
+    return ok(emergency + t(lang, m.reason === "implausible" ? "diaryImplausible" : "diaryNeedValue", { kind }), lang, { ...base, tone: "warning" });
+  }
+  let entry: DiaryEntry;
+  let say: string;
+  if (m?.ok) {
+    entry = { type: "measurement", measurement: m.measurement };
+    const value = formatMeasurement(m.measurement, lang);
+    say = `${m.contextAssumed ? `${t(lang, "contextAssumed")} ` : ""}${t(lang, "confirmMeasurement", { value })}`;
+    if (measurementWarning(m.measurement)) say = `${t(lang, "readingWarning")} ${say}`;
+  } else if (sym.codes.length > 0) {
+    entry = { type: "symptom", codes: sym.codes, description: text.trim().slice(0, 300) };
+    say = t(lang, "confirmSymptom", { value: sym.codes.map((c) => symptomLabel(c, lang)).join(", ") });
+  } else {
+    return ok(emergency + t(lang, "diaryNothingFound"), lang, { ...base, tone: "warning" });
+  }
+  const pending: PendingConfirm = {
+    kind: "confirm",
+    diary: entry,
+    displayField: entry.type === "measurement" ? measurementKindLabel(entry.measurement.kind, lang) : t(lang, "symptomsLabel"),
+    displayValue: entry.type === "measurement" ? formatMeasurement(entry.measurement, lang) : entry.codes.map((c) => symptomLabel(c, lang)).join(", "),
+  };
+  deps.setCtx({ pending });
+  return ok(`${emergency}${say} ${t(lang, "sayYesNo")}`, lang, { ...base, tone: sym.redFlag ? "warning" : "normal", pending });
+}
+
+async function saveDiaryEntry(entry: DiaryEntry, deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  if (!deps.api.saveDiary) return ok(t(lang, "diarySaveFailed"), lang, { intent: "LOG_HEALTH_ENTRY", tone: "error" });
+  try {
+    const saved = await deps.api.saveDiary(entry);
+    if (!saved?.id) throw new Error("not saved");
+    deps.api.audit("VOICE_DIARY_ENTRY", "SUCCESS", saved.id);
+    return ok(t(lang, "diarySaved"), lang, { intent: "LOG_HEALTH_ENTRY", tone: "success" });
+  } catch {
+    deps.api.audit("VOICE_DIARY_ENTRY", "FAILED");
+    return ok(t(lang, "diarySaveFailed"), lang, { intent: "LOG_HEALTH_ENTRY", tone: "error" });
+  }
+}
+
 export async function applyConfirmedField(pending: PendingConfirm, deps: ExecDeps): Promise<TurnResult> {
   const lang = deps.lang;
+  if (!pending.formId || !pending.field || pending.value === undefined) return ok(t(lang, "updateFailed"), lang, { intent: "UPDATE_FORM_FIELD", tone: "error" });
+  const formId = pending.formId, field = pending.field, value = pending.value;
   const vars = { field: pending.displayField, value: pending.displayValue };
-  if (pending.formId === "preferences" && !deps.pathname().startsWith("/profile")) {
+  if (formId === "preferences" && !deps.pathname().startsWith("/profile")) {
     deps.navigate("/profile");
   }
-  const ready = await deps.waitFor(() => Boolean(deps.forms.get(pending.formId)), 6000);
-  const form = deps.forms.get(pending.formId);
+  const ready = await deps.waitFor(() => Boolean(deps.forms.get(formId)), 6000);
+  const form = deps.forms.get(formId);
   if (!ready || !form) return ok(t(lang, "navFailed"), lang, { intent: "UPDATE_FORM_FIELD", tone: "error" });
 
-  form.setField(pending.field, pending.value);
+  form.setField(field, value);
   if (!form.save) {
     // Human must review and submit (e.g. appointment requests)
     deps.api.audit("VOICE_FORM_FILL", "SUCCESS");
     return ok(t(lang, "fieldFilled", vars), lang, { intent: "UPDATE_FORM_FIELD", tone: "success" });
   }
   try {
-    const saved = await form.save(pending.field, pending.value);
-    if (saved !== pending.value) throw new Error("verification mismatch");
+    const saved = await form.save(field, value);
+    if (saved !== value) throw new Error("verification mismatch");
     deps.api.audit("VOICE_PREFERENCE_UPDATE", "SUCCESS");
     return ok(t(lang, "fieldSaved", vars), lang, { intent: "UPDATE_FORM_FIELD", tone: "success" });
   } catch {

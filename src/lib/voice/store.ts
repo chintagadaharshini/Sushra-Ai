@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import type { Lang, Role } from "../domain";
 import type { Explanation } from "../explain";
+import type { MeasurementDraft, SymptomCode } from "../health-diary";
 import type { FormField } from "./intents";
 
 export type AssistantStatus = "idle" | "listening" | "processing" | "speaking" | "awaiting-confirmation" | "awaiting-choice";
@@ -13,11 +14,19 @@ export interface ChoiceOption {
   sublabel?: string;
 }
 
+/** A health-diary entry awaiting the patient's confirmation (values parsed from their own words). */
+export type DiaryEntry =
+  | { type: "measurement"; measurement: MeasurementDraft }
+  | { type: "symptom"; codes: SymptomCode[]; description: string };
+
 export interface PendingConfirm {
   kind: "confirm";
-  formId: "preferences" | "appointment-request";
-  field: FormField;
-  value: string | boolean;
+  /** Form change (preferences / appointment request)… */
+  formId?: "preferences" | "appointment-request";
+  field?: FormField;
+  value?: string | boolean;
+  /** …or a health-diary entry to save. */
+  diary?: DiaryEntry;
   displayField: string;
   displayValue: string;
   previousDisplay?: string;

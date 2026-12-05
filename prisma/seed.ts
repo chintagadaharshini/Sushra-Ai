@@ -12,6 +12,8 @@ export async function seed(url = process.env.DATABASE_URL) {
   try {
     // Wipe in dependency order (seed database only)
     await prisma.auditEvent.deleteMany();
+    await prisma.healthMeasurement.deleteMany();
+    await prisma.symptomEntry.deleteMany();
     await prisma.doctorProfile.deleteMany();
     await prisma.ashaProfile.deleteMany();
     await prisma.consentRecord.deleteMany();
@@ -315,6 +317,23 @@ export async function seed(url = process.env.DATABASE_URL) {
           te: "ఇది 14 నవంబర్ 2026న మీ ఆశా కార్యకర్త పద్మ కుమారి నమోదు చేసిన ఇంటి సందర్శన నోట్. మీ బీపీ 130/84, బరువు 58 కిలోలు. ఇవి ఇంట్లో తీసిన రీడింగ్‌లు, రోగనిర్ధారణ కాదు. వీటిని మీ డాక్టర్‌కు చూపించండి.",
         },
       },
+    });
+
+    // Fictional home readings for the health diary / trends demo (patient-reported).
+    const diary = (date: string, d: { kind: string; systolic?: number; diastolic?: number; value?: number; unit: string; context?: string }) => ({
+      patientId: L, measuredAt: new Date(date), source: "PATIENT_REPORTED", channel: "UI", recordedByUserId: lakshmi.id, ...d,
+    });
+    await prisma.healthMeasurement.createMany({
+      data: [
+        diary("2026-10-20T07:30:00+05:30", { kind: "BLOOD_PRESSURE", systolic: 138, diastolic: 88, unit: "mmHg" }),
+        diary("2026-11-03T07:40:00+05:30", { kind: "BLOOD_PRESSURE", systolic: 134, diastolic: 86, unit: "mmHg" }),
+        diary("2026-11-17T07:35:00+05:30", { kind: "BLOOD_PRESSURE", systolic: 130, diastolic: 84, unit: "mmHg" }),
+        diary("2026-10-21T07:00:00+05:30", { kind: "GLUCOSE", value: 128, unit: "mg/dL", context: "FASTING" }),
+        diary("2026-11-04T07:05:00+05:30", { kind: "GLUCOSE", value: 121, unit: "mg/dL", context: "FASTING" }),
+        diary("2026-11-18T06:55:00+05:30", { kind: "GLUCOSE", value: 116, unit: "mg/dL", context: "FASTING" }),
+        diary("2026-10-21T08:00:00+05:30", { kind: "WEIGHT", value: 64.5, unit: "kg" }),
+        diary("2026-11-18T08:00:00+05:30", { kind: "WEIGHT", value: 63.8, unit: "kg" }),
+      ],
     });
 
     await prisma.auditEvent.createMany({

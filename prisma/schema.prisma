@@ -50,6 +50,8 @@ model PatientProfile {
   records          HealthRecord[]
   appointments     Appointment[]
   consents         ConsentRecord[]
+  measurements     HealthMeasurement[]
+  symptoms         SymptomEntry[]
 }
 
 /// Self-declared registration number; verification against the medical council is pending.
@@ -210,4 +212,56 @@ model AuditEvent {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+/// Health diary values (patient-reported by voice or form, or recorded by a care-team member).
+/// Never mixed with laboratory results: trends compare only the same kind, unit and context.
+model HealthMeasurement {
+  id               String         @id @default(cuid())
+  patientId        String
+  patient          PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  /// BLOOD_PRESSURE | GLUCOSE | WEIGHT
+  kind             String
+  /// Blood pressure in mmHg
+  systolic         Int?
+  diastolic        Int?
+  /// Glucose or weight value, in `unit`
+  value            Float?
+  /// mmHg | mg/dL | mmol/L | kg | lb
+  unit             String
+  /// Glucose only: FASTING | POST_MEAL | RANDOM
+  context          String?
+  measuredAt       DateTime
+  /// PATIENT_REPORTED | ASHA_RECORDED | CLINICIAN_RECORDED
+  source           String
+  /// UI | VOICE
+  channel          String
+  recordedByUserId String
+  note             String?
+  createdAt        DateTime       @default(now())
+
+  @@index([patientId, kind, measuredAt])
+}
+
+/// Symptoms in the patient's own words, with recognised symptom codes. Not a diagnosis.
+model SymptomEntry {
+  id               String         @id @default(cuid())
+  patientId        String
+  patient          PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  /// Comma-separated codes from src/lib/health-diary.ts (e.g. FEVER,HEADACHE)
+  codes            String
+  /// The patient's words (max 300 characters)
+  description      String
+  /// MILD | MODERATE | SEVERE (patient's own rating) or null
+  severity         String?
+  /// True when a warning sign was recognised and emergency guidance was shown
+  redFlag          Boolean        @default(false)
+  notedAt          DateTime
+  /// PATIENT_REPORTED | ASHA_RECORDED
+  source           String
+  channel          String
+  recordedByUserId String
+  createdAt        DateTime       @default(now())
+
+  @@index([patientId, notedAt])
 }
