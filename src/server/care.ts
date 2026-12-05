@@ -6,16 +6,19 @@ import type { SessionUser } from "./session";
 import { getHealthDataProvider } from "./abdm";
 import type { RecordDetailDTO } from "@/lib/domain";
 
+/** The one server-side definition of an active consent: GRANTED and not expired. */
+export function activeConsentWhere(now: Date = new Date()) {
+  return { status: "GRANTED", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] };
+}
+
 export async function activeCareConsent(granteeUserId: string, patientId: string) {
-  return prisma.consentRecord.findFirst({
-    where: {
-      patientId,
-      grantedToUserId: granteeUserId,
-      purpose: "CARE_ACCESS",
-      status: "GRANTED",
-      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-    },
-  });
+  return prisma.consentRecord.findFirst({ where: { patientId, grantedToUserId: granteeUserId, purpose: "CARE_ACCESS", ...activeConsentWhere() } });
+}
+
+/** Patient IDs this doctor / ASHA worker may currently see. */
+export async function activeCarePatientIds(granteeUserId: string): Promise<string[]> {
+  const rows = await prisma.consentRecord.findMany({ where: { grantedToUserId: granteeUserId, purpose: "CARE_ACCESS", ...activeConsentWhere() }, select: { patientId: true }, distinct: ["patientId"] });
+  return rows.map((r) => r.patientId);
 }
 
 export async function canViewPatient(user: Pick<SessionUser, "id" | "role" | "profile">, patientId: string): Promise<boolean> {
@@ -26,7 +29,7 @@ export async function canViewPatient(user: Pick<SessionUser, "id" | "role" | "pr
 /** Patients who currently share their records with this doctor / ASHA worker. */
 export async function listCarePatients(granteeUserId: string, q?: string) {
   const consents = await prisma.consentRecord.findMany({
-    where: { grantedToUserId: granteeUserId, purpose: "CARE_ACCESS", status: "GRANTED", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    where: { grantedToUserId: granteeUserId, purpose: "CARE_ACCESS", ...activeConsentWhere() },
     include: { patient: { include: { records: { orderBy: { recordDate: "desc" }, take: 1, select: { recordDate: true, title: true } }, _count: { select: { records: true } } } } },
     orderBy: { createdAt: "desc" },
   });

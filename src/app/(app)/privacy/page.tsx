@@ -7,11 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/field";
 import { useAssistant } from "@/lib/voice/store";
-import { formatDate } from "@/lib/domain";
+import { consentIsActive, formatDate } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 interface Consent { id: string; purpose: string; scope: string; grantedTo: string; grantedToUserId: string | null; status: string; createdAt: string; expiresAt: string | null }
-interface Person { userId: string; role: "DOCTOR" | "ASHA"; name: string; detail: string; city: string; verified: boolean }
+interface Person { userId: string; role: "DOCTOR" | "ASHA"; name: string; detail: string; city: string; verified: boolean; verification: string }
 interface Status { abdmCredentialsPresent: boolean; liveAbdmConnected: boolean; note: string; llmConfigured: boolean }
 
 const PURPOSE: Record<string, string> = { CARE_ACCESS: "Care team access", SHARE_WITH_FACILITY: "Shared with a facility", AI_REPORT_EXPLANATION: "AI wording for report explanations" };
@@ -69,7 +69,7 @@ function CareTeamSharing({ consents, reload }: { consents: Consent[]; reload: ()
   useEffect(() => {
     fetch("/api/care/directory").then((r) => r.json()).then((d) => setPeople(d.people ?? []));
   }, []);
-  const active = consents.filter((c) => c.purpose === "CARE_ACCESS" && c.status === "GRANTED" && (!c.expiresAt || +new Date(c.expiresAt) > Date.now()));
+  const active = consents.filter((c) => c.purpose === "CARE_ACCESS" && consentIsActive(c));
   const filtered = useMemo(
     () => people.filter((p) => p.role === kind && !active.some((a) => a.grantedToUserId === p.userId) && `${p.name} ${p.detail} ${p.city}`.toLowerCase().includes(q.toLowerCase())),
     [people, kind, q, active],
@@ -130,7 +130,8 @@ function CareTeamSharing({ consents, reload }: { consents: Consent[]; reload: ()
             {filtered.map((p) => (
               <li key={p.userId}>
                 <button role="option" aria-selected={pick === p.userId} onClick={() => setPick(p.userId)} className={cn("w-full rounded-xl border p-3 text-left cursor-pointer", pick === p.userId ? "border-brand-500 bg-brand-50" : "border-line bg-white hover:border-brand-300")}>
-                  <span className="flex items-center gap-1.5 font-semibold">{p.name}{p.role === "DOCTOR" && p.verified && <BadgeCheck className="size-4 text-brand-600" aria-label="Verified" />}</span>
+                  <span className="flex items-center gap-1.5 font-semibold">{p.name}{p.verified && <BadgeCheck className="size-4 text-brand-600" aria-label="Verified" />}</span>
+                  {!p.verified && <span className="block text-xs font-semibold text-amber-700" data-testid="provider-verification">{p.verification} — identity not checked by Sushra AI</span>}
                   <span className="block text-sm text-muted">{p.detail} · {p.city}</span>
                 </button>
               </li>
@@ -161,7 +162,7 @@ export default function PrivacyPage() {
     await fetch("/api/consents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     load();
   };
-  const aiGranted = consents.some((c) => c.purpose === "AI_REPORT_EXPLANATION" && c.status === "GRANTED");
+  const aiGranted = consents.some((c) => c.purpose === "AI_REPORT_EXPLANATION" && consentIsActive(c));
   const other = consents.filter((c) => c.purpose !== "CARE_ACCESS");
 
   return (
@@ -197,10 +198,10 @@ export default function PrivacyPage() {
                 {other.map((c) => (
                   <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-3.5">
                     <div className="min-w-0 flex-1">
-                      <p className="font-semibold">{PURPOSE[c.purpose] ?? c.purpose} <Badge tone={c.status === "GRANTED" ? "brand" : "neutral"} className="ml-1">{c.status === "GRANTED" ? "Active" : "Revoked"}</Badge></p>
+                      <p className="font-semibold">{PURPOSE[c.purpose] ?? c.purpose} <Badge tone={consentIsActive(c) ? "brand" : "neutral"} className="ml-1" data-testid="consent-state">{consentIsActive(c) ? "Active" : c.status === "GRANTED" ? "Expired" : "Revoked"}</Badge></p>
                       <p className="text-sm text-muted">{c.scope} · {c.grantedTo} · since {formatDate(c.createdAt)}{c.expiresAt ? ` · until ${formatDate(c.expiresAt)}` : ""}</p>
                     </div>
-                    {c.status === "GRANTED" && <Button size="sm" variant="danger" onClick={() => act({ action: "revoke", id: c.id })}><ShieldOff />Revoke</Button>}
+                    {consentIsActive(c) && <Button size="sm" variant="danger" onClick={() => act({ action: "revoke", id: c.id })}><ShieldOff />Revoke</Button>}
                   </li>
                 ))}
               </ul>

@@ -27,7 +27,10 @@ export function withAuth<C = unknown>(handler: Handler<C>, roles?: SessionUser["
       if (roles && !roles.includes(user.role)) return json({ error: "Not allowed for your account type", code: "FORBIDDEN" }, 403);
       return await handler(req, user, ctx);
     } catch (err) {
-      if (err instanceof ApiError) return json({ error: err.message, code: err.code }, err.status);
+      if (err instanceof ApiError) {
+        const retryAfter = (err as ApiError & { retryAfter?: number }).retryAfter;
+        return json({ error: err.message, code: err.code }, retryAfter ? { status: err.status, headers: { "Retry-After": String(retryAfter) } } : err.status);
+      }
       if (err instanceof ZodError)
         return json({ error: "Invalid request", code: "VALIDATION", issues: err.issues.map((i) => ({ path: i.path, message: i.message })) }, 400);
       console.error("[api] unhandled error:", (err as Error)?.name ?? "Error"); // deliberately no message/body

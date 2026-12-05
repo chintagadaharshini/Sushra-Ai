@@ -4,6 +4,7 @@ import { Activity, CalendarDays, FileHeart, Mic, ShieldCheck, AlertCircle, Check
 import { getSessionUser, type SessionUser } from "@/server/session";
 import { prisma } from "@/server/db";
 import { getHealthDataProvider } from "@/server/abdm";
+import { activeConsentWhere } from "@/server/care";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TryCommand, OpenAssistantButton } from "@/components/app/try-command";
@@ -30,7 +31,7 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
     getHealthDataProvider().listRecords(pid),
     prisma.appointment.findMany({ where: { patientId: pid, status: { in: ["SCHEDULED", "REQUESTED"] } }, include: { facility: true }, orderBy: [{ scheduledAt: { sort: "asc", nulls: "first" } }, { preferredDate: { sort: "asc", nulls: "first" } }] }),
     prisma.auditEvent.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 7 }),
-    prisma.consentRecord.findMany({ where: { patientId: pid, status: "GRANTED", purpose: "CARE_ACCESS", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }, orderBy: { createdAt: "desc" } }),
+    prisma.consentRecord.findMany({ where: { patientId: pid, purpose: "CARE_ACCESS", ...activeConsentWhere() }, orderBy: { createdAt: "desc" } }),
     prisma.labResult.findMany({ where: { testCode: "HGB", record: { patientId: pid } }, include: { record: { select: { recordDate: true } } } }),
   ]);
   const next = appts.find((a) => a.scheduledAt && a.scheduledAt > new Date());

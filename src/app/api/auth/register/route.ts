@@ -6,6 +6,7 @@ import { SESSION_COOKIE } from "@/server/session";
 import { audit } from "@/server/audit";
 import { CITIES, registerSchema } from "@/lib/domain";
 import { newHealthId } from "@/server/ids";
+import { clientIp, hit } from "@/server/rate-limit";
 
 export async function POST(req: Request) {
   const misconfigured = sessionSecretProblem();
@@ -13,6 +14,8 @@ export async function POST(req: Request) {
     console.error(`[auth] ${misconfigured}`);
     return NextResponse.json({ error: "Sign-in is temporarily unavailable: the server is missing its session secret. Please contact the team.", code: "SERVER_MISCONFIGURED" }, { status: 503 });
   }
+  const limited = hit("register", clientIp(req));
+  if (!limited.ok) return NextResponse.json({ error: `Too many new accounts from this network. Please try again in ${Math.ceil(limited.retryAfter / 60)} minutes.`, code: "RATE_LIMITED" }, { status: 429, headers: { "Retry-After": String(limited.retryAfter) } });
   let input;
   try {
     input = registerSchema.parse(await req.json());

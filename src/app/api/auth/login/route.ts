@@ -4,6 +4,7 @@ import { prisma } from "@/server/db";
 import { sessionSecretProblem, signSession, verifyPassword } from "@/server/crypto";
 import { SESSION_COOKIE } from "@/server/session";
 import { audit } from "@/server/audit";
+import { blockedFor, clear, clientIp, hit, RateLimitError } from "@/server/rate-limit";
 import { ROLES, ROLE_LABEL, type Role } from "@/lib/domain";
 
 const schema = z
@@ -23,10 +24,21 @@ export async function POST(req: Request) {
   const body = schema.safeParse(await req.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Enter your email or mobile number and password." }, { status: 400 });
   const id = body.data.identifier.toLowerCase();
+  const ip = clientIp(req);
+  // Brute-force protection: failed attempts are limited per IP and per account.
+  const wait = Math.max(blockedFor("loginFailIp", ip), blockedFor("loginFailAccount", id));
+  if (wait > 0) {
+    console.warn("[auth] sign-in rate limited"); // no identifier or IP in logs
+    const e = new RateLimitError(wait);
+    return NextResponse.json({ error: e.message, code: e.code }, { status: 429, headers: { "Retry-After": String(wait) } });
+  }
   const user = await prisma.user.findFirst({ where: /^\d{10}$/.test(id) ? { phone: id } : { email: id } });
   if (!user || !verifyPassword(body.data.password, user.passwordHash)) {
+    hit("loginFailIp", ip);
+    hit("loginFailAccount", id);
     return NextResponse.json({ error: "Incorrect email/mobile number or password." }, { status: 401 });
   }
+  clear("loginFailAccount", id);
   if (body.data.role && body.data.role !== user.role) {
     return NextResponse.json(
       { error: `This account is registered as ${ROLE_LABEL[user.role as Role]}. Choose the “${ROLE_LABEL[user.role as Role]}” tab to sign in.`, code: "ROLE_MISMATCH" },

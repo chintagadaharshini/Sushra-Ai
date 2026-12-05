@@ -6,13 +6,17 @@ import type { SessionUser } from "@/server/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TryCommand, OpenAssistantButton } from "@/components/app/try-command";
-import { formatDate } from "@/lib/domain";
+import { formatDate, professionalVerification } from "@/lib/domain";
 
 export async function DoctorDashboard({ user }: { user: SessionUser }) {
   const d = user.doctorProfile!;
-  const [patients, myNotes] = await Promise.all([
-    listCarePatients(user.id),
-    prisma.healthRecord.findMany({ where: { authorUserId: user.id }, orderBy: { recordDate: "desc" }, take: 6, include: { patient: { select: { id: true, fullName: true } } } }),
+  const patients = await listCarePatients(user.id);
+  const activeIds = patients.map((p) => p.patientId);
+  const [myNotes, notesWritten] = await Promise.all([
+    // Only patients who still share access: after revocation the doctor sees no name or record title.
+    prisma.healthRecord.findMany({ where: { authorUserId: user.id, patientId: { in: activeIds } }, orderBy: { recordDate: "desc" }, take: 6, include: { patient: { select: { id: true, fullName: true } } } }),
+    // The doctor's own workload count (a number only, no patient data).
+    prisma.healthRecord.count({ where: { authorUserId: user.id } }),
   ]);
   const flagged = await prisma.labResult.findMany({
     where: { record: { patientId: { in: patients.map((p) => p.patientId) } } },
@@ -37,10 +41,10 @@ export async function DoctorDashboard({ user }: { user: SessionUser }) {
             <h1 className="mt-1 text-3xl font-extrabold tracking-tight md:text-4xl">Welcome, {d.fullName}</h1>
             <p className="mt-2 text-slate-300">{d.specialization} · {d.facilityName} · {d.city}</p>
             <div className="mt-3">
-              {d.verificationStatus === "VERIFIED" ? (
+              {professionalVerification(d.verificationStatus).verified ? (
                 <Badge className="bg-white/10 text-white"><BadgeCheck aria-hidden />Registration {d.registrationNumber} verified</Badge>
               ) : (
-                <Badge tone="warn"><Clock aria-hidden />Registration {d.registrationNumber} · verification pending</Badge>
+                <Badge tone={professionalVerification(d.verificationStatus).tone} data-testid="verification-badge"><Clock aria-hidden />Registration {d.registrationNumber} · {professionalVerification(d.verificationStatus).label}</Badge>
               )}
             </div>
           </div>
@@ -55,7 +59,7 @@ export async function DoctorDashboard({ user }: { user: SessionUser }) {
         {[
           { label: "Patients sharing with you", value: patients.length, icon: Users, href: "/patients" },
           { label: "Reports with flagged values", value: flaggedReports.size, icon: FileHeart, href: "/patients" },
-          { label: "Notes & prescriptions written", value: myNotes.length, icon: ClipboardList, href: "/patients" },
+          { label: "Notes & prescriptions written", value: notesWritten, icon: ClipboardList, href: "/patients" },
         ].map(({ label, value, icon: Icon, href }) => (
           <Link key={label} href={href} className="rounded-2xl border border-line bg-white p-5 shadow-soft hover:border-brand-300">
             <div className="flex items-start justify-between"><p className="text-sm font-semibold text-muted">{label}</p><span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-700"><Icon className="size-5" aria-hidden /></span></div>

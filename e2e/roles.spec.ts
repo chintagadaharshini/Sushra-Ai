@@ -52,7 +52,7 @@ test("new doctor registers with pending verification", async ({ page }) => {
   await page.getByLabel("Confirm password").fill("Health2026");
   await page.getByRole("button", { name: "Register as Doctor" }).click();
   await page.waitForURL("**/dashboard");
-  await expect(page.getByText(/verification pending/)).toBeVisible();
+  await expect(page.getByTestId("verification-badge")).toContainText(/verification pending/i);
   await expect(page.getByText(/No patients have shared/)).toBeVisible();
 });
 

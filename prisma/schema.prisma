@@ -62,7 +62,7 @@ model DoctorProfile {
   specialization     String
   facilityName       String
   city               String
-  /// PENDING | VERIFIED
+  /// PENDING (self-registered, not checked) | DEMO_VERIFIED (fictional demo account) | VERIFIED (checked by an administrator — no such workflow yet)
   verificationStatus String   @default("PENDING")
   createdAt          DateTime @default(now())
 }
@@ -76,6 +76,8 @@ model AshaProfile {
   village   String
   district  String
   phcName   String
+  /// PENDING | DEMO_VERIFIED | VERIFIED — same meaning as DoctorProfile.verificationStatus
+  verificationStatus String @default("PENDING")
   createdAt DateTime @default(now())
 }
 

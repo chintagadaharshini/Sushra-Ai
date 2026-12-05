@@ -281,7 +281,7 @@ export async function seed(url = process.env.DATABASE_URL) {
       data: {
         id: "demo-doctor-srinivas",
         role: "DOCTOR", email: "dr.srinivas@sushra.in", phone: "9000000003", displayName: "Dr. Srinivas", passwordHash: hashPassword(SEED_PASSWORD),
-        doctorProfile: { create: { fullName: "Dr. A. Srinivas", registrationNumber: "APMC/2009/45123", specialization: "General Medicine", facilityName: "Krishna River Hospital", city: "Vijayawada", verificationStatus: "VERIFIED" } },
+        doctorProfile: { create: { fullName: "Dr. A. Srinivas", registrationNumber: "APMC/2009/45123", specialization: "General Medicine", facilityName: "Krishna River Hospital", city: "Vijayawada", verificationStatus: "DEMO_VERIFIED" } },
         preferences: { create: { preferredLanguage: "en", city: "Vijayawada" } },
       },
     });
@@ -289,7 +289,7 @@ export async function seed(url = process.env.DATABASE_URL) {
       data: {
         id: "demo-asha-padma",
         role: "ASHA", email: "padma.asha@sushra.in", phone: "9000000004", displayName: "Padma", passwordHash: hashPassword(SEED_PASSWORD),
-        ashaProfile: { create: { fullName: "Padma Kumari", ashaId: "AP-NTR-0457", village: "Gollapudi", district: "Vijayawada", phcName: "Gollapudi Primary Health Centre" } },
+        ashaProfile: { create: { fullName: "Padma Kumari", ashaId: "AP-NTR-0457", village: "Gollapudi", district: "Vijayawada", phcName: "Gollapudi Primary Health Centre", verificationStatus: "DEMO_VERIFIED" } },
         preferences: { create: { preferredLanguage: "te", city: "Vijayawada" } },
       },
     });

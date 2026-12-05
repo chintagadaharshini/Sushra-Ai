@@ -52,6 +52,9 @@ export function useAssistantEngine() {
   const recognizer = useMemo(() => new WebSpeechRecognizer(), []);
   const synth = useMemo(() => speaker(), []);
   const busy = useRef(false);
+  // Commands that arrive while one is still running are queued (never silently dropped).
+  const queue = useRef<{ text: string; display?: string }[]>([]);
+  const processRef = useRef<(text: string, display?: string) => Promise<void>>(async () => {});
   const notifiedNoVoice = useRef<Set<Lang>>(new Set());
 
   const deps = useMemo<ExecDeps>(() => {
@@ -113,7 +116,11 @@ export function useAssistantEngine() {
     async (text: string, display?: string) => {
       const s = useAssistant.getState();
       const clean = text.trim();
-      if (!clean || busy.current) return;
+      if (!clean) return;
+      if (busy.current) {
+        if (queue.current.length < 5) queue.current.push({ text: clean, display });
+        return;
+      }
       busy.current = true;
       synth.cancel(); // a new command interrupts the previous spoken reply
       s.setInterim("");
@@ -135,10 +142,13 @@ export function useAssistantEngine() {
         useAssistant.getState().setStatus(p ? (p.kind === "confirm" ? "awaiting-confirmation" : "awaiting-choice") : "idle");
       }
       // Speak without blocking: the user can give the next command while the reply plays.
-      if (reply) void speak(reply.text, reply.lang);
+      const next = queue.current.shift();
+      if (next) void processRef.current(next.text, next.display);
+      else if (reply) void speak(reply.text, reply.lang);
     },
     [deps, speak, synth],
   );
+  processRef.current = process;
 
   /**
    * Runs an action requested by the Pipecat voice agent (Studio voice). Same guarded
