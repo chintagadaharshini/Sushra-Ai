@@ -58,7 +58,15 @@ export function RecordView({ record, backHref, backLabel, llmAvailable, patientN
                   <p className="text-sm text-muted">Compared only against the reference range printed by the lab.</p>
                 </div>
               </CardHeader>
-              <CardContent><LabTable results={record.labResults} /></CardContent>
+              <CardContent>
+                <LabTable results={record.labResults} />
+                {typeof (record.details as { uploadId?: unknown }).uploadId === "string" && (
+                  <p className="mt-3 text-sm text-ink-soft">
+                    Values were read from an uploaded file and checked by the patient — not verified by a clinician.{" "}
+                    <a className="font-semibold text-brand-700 underline" href={`/api/reports/${(record.details as { uploadId: string }).uploadId}/file`} target="_blank" rel="noopener noreferrer" data-testid="original-file">View original file</a>
+                  </p>
+                )}
+              </CardContent>
             </Card>
           )}
 

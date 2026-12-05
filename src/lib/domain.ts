@@ -40,6 +40,7 @@ export function professionalVerification(status: string): { verified: boolean; l
 }
 
 export function sourceLabel(r: { authorType: string; verificationStatus: string }): string {
+  if (r.verificationStatus === "PATIENT_CONFIRMED_UPLOAD") return "Uploaded report · values checked by patient";
   if (r.authorType === "PATIENT") return "Self-reported";
   if (r.authorType === "ASHA") return "Recorded by ASHA worker";
   if (r.authorType === "LABORATORY") return "Issued by laboratory";
@@ -241,6 +242,8 @@ export interface LabResultDTO {
   refLow: number | null;
   refHigh: number | null;
   refText: string | null;
+  /** Uploaded reports: the exact line the value was read from */
+  sourceText?: string | null;
 }
 export interface RecordSummaryDTO {
   id: string;

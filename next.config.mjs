@@ -17,7 +17,7 @@ const nextConfig = {
   // Pin the workspace root: a stray package-lock.json in a parent folder (e.g. C:\\Users\\you)
   // otherwise makes Next watch the whole home directory.
   outputFileTracingRoot: projectRoot,
-  serverExternalPackages: ["pg", "@prisma/adapter-pg"],
+  serverExternalPackages: ["pg", "@prisma/adapter-pg", "tesseract.js", "unpdf", "sharp"],
   poweredByHeader: false,
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];

@@ -28,6 +28,7 @@
     "@pipecat-ai/websocket-transport": "^1.8.4",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@tesseract.js-data/eng": "^1.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^18.0.10",
@@ -39,6 +40,8 @@
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.1",
+    "tesseract.js": "^7.0.0",
+    "unpdf": "^2.2.3",
     "zod": "^3.25.76",
     "zustand": "^5.1.0"
   },

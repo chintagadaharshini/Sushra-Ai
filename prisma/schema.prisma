@@ -53,6 +53,7 @@ model PatientProfile {
   measurements     HealthMeasurement[]
   symptoms         SymptomEntry[]
   careTasks        CareTask[]
+  uploads          ReportUpload[]
 }
 
 /// Self-declared registration number; verification against the medical council is pending.
@@ -142,6 +143,8 @@ model LabResult {
   refHigh   Float?
   refText   String?
   sortOrder Int     @default(0)
+  /// For uploaded reports: the exact line the value was read from (evidence for explanations)
+  sourceText String?
 }
 
 model Facility {
@@ -319,4 +322,31 @@ model CareTaskEvent {
   createdAt   DateTime @default(now())
 
   @@index([taskId, createdAt])
+}
+
+/// An uploaded report file (PDF or image) and its extraction draft. The original bytes are kept so
+/// every saved value can be traced back to its source document.
+model ReportUpload {
+  id               String         @id @default(cuid())
+  patientId        String
+  patient          PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  uploadedByUserId String
+  fileName         String
+  mimeType         String
+  sizeBytes        Int
+  /// SHA-256 of the file: the same file is never imported twice for a patient
+  sha256           String
+  content          Bytes
+  /// EXTRACTED | NO_TEXT | CONFIRMED | DISCARDED
+  status           String
+  /// PDF_TEXT | OCR
+  method           String
+  ocrConfidence    Float?
+  /// Extraction draft as shown in the preview (rows, flags)
+  draft            Json?
+  /// HealthRecord created when the patient confirmed the values
+  recordId         String?        @unique
+  createdAt        DateTime       @default(now())
+
+  @@unique([patientId, sha256])
 }

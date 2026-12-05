@@ -68,6 +68,7 @@ export const localHealthDataProvider: HealthDataProvider = {
         refLow: l.refLow,
         refHigh: l.refHigh,
         refText: l.refText,
+        sourceText: l.sourceText,
       })),
     };
   },
