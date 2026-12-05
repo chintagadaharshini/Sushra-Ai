@@ -3,11 +3,21 @@ import { expect, test, type Page } from "@playwright/test";
 import { login } from "./helpers";
 
 async function say(page: Page, text: string) {
-  const dialog = page.getByRole("dialog", { name: "Voice assistant" });
-  if (!(await dialog.isVisible())) await page.getByRole("button", { name: "Open voice assistant" }).click();
+  // The panel opens/closes with an animation and auto-minimises when a page form takes focus. Type only
+  // once the input is visible, then confirm the command arrived (one resend if the panel was mid-animation).
   const box = page.getByLabel("Type a command for the assistant");
-  await box.fill(text);
-  await box.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Voice assistant" });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!(await box.isVisible())) await page.getByRole("button", { name: "Open voice assistant" }).click();
+    await expect(box).toBeVisible();
+    // The panel can still close between "visible" and typing (late re-render after a page refresh): retry.
+    const typed = await box.fill(text, { timeout: 3000 }).then(() => box.press("Enter", { timeout: 3000 })).then(() => true, () => false);
+    if (!typed) continue;
+    // isVisible() does not wait, so use an expect with a timeout to detect delivery.
+    const arrived = await expect(panel.getByText(text, { exact: true }).first()).toBeVisible({ timeout: 4000 }).then(() => true, () => false);
+    if (arrived) return;
+  }
+  await expect(panel.getByText(text, { exact: true }).first()).toBeVisible();
 }
 const panel = (page: Page) => page.getByRole("dialog", { name: "Voice assistant" });
 

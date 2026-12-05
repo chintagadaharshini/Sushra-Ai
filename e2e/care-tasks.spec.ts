@@ -71,8 +71,9 @@ test("doctor confirms the referral with evidence", async ({ page }) => {
 test("voice: 'show my care plan' (en) and Telugu open the care plan; it appears on the timeline", async ({ page }) => {
   await login(page);
   await expect(page.getByTestId("patient-followups")).toContainText("Repeat CBC");
-  await page.getByRole("button", { name: "Open voice assistant" }).click();
   const box = page.getByLabel("Type a command for the assistant");
+  if (!(await box.isVisible())) await page.getByRole("button", { name: "Open voice assistant" }).click();
+  await expect(box).toBeVisible();
   await box.fill("నా ఫాలో-అప్ పనులు చూపించు");
   await box.press("Enter");
   await page.waitForURL("**/care-plan");
