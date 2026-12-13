@@ -82,8 +82,25 @@ export function useAssistantEngine() {
         explain: async (id: string, lang: Lang) =>
           (await api<{ explanation: Explanation }>(`/api/records/${id}/explain`, { method: "POST", body: JSON.stringify({ lang, mode: "deterministic" }) })).explanation,
         audit: (action, outcome, entityId) => {
-          void fetch("/api/audit", { method: "POST", headers: VOICE_HEADERS, body: JSON.stringify({ action, outcome, ...(entityId ? { entityId } : {}) }) }).catch(() => {});
-        },
+  void fetch("/api/audit", {
+    method: "POST",
+    headers: VOICE_HEADERS,
+    keepalive: true,
+    body: JSON.stringify({
+      action,
+      outcome,
+      ...(entityId ? { entityId } : {}),
+    }),
+  })
+    .then((res) => {
+      if (!res.ok) {
+        console.warn("[audit] Request unsuccessful", res.status);
+      }
+    })
+    .catch(() => {
+      console.warn("[audit] Delivery interrupted");
+    });
+},
         saveDiary: async (entry: DiaryEntry) => {
           const body = entry.type === "measurement" ? { type: "measurement", measurement: entry.measurement } : { type: "symptom", codes: entry.codes, description: entry.description };
           const saved = await api<{ id: string }>("/api/diary", { method: "POST", body: JSON.stringify(body) });
