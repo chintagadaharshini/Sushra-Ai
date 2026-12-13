@@ -69,8 +69,21 @@ test("actions: agent tool calls run in the browser and results return over the W
   await expect(page).toHaveURL(/\/records\/[^/]+$/, { timeout: 30_000 });
   // The bot writes every tool result to SV_LOOPBACK_LOG once the script finishes.
   const log = process.env.SV_LOOPBACK_LOG ?? "/tmp/sv-loopback.json";
-  await expect.poll(() => fs.existsSync(log), { timeout: 45_000 }).toBe(true);
-  const { request_data, steps } = JSON.parse(fs.readFileSync(log, "utf8")) as { request_data: { role: string }; steps: { tool: string; result?: { ok?: boolean }; rejected?: string }[] };
+await expect.poll(() => {
+  try {
+    const data = JSON.parse(fs.readFileSync(log, "utf8"));
+
+    return (
+      data.request_data != null &&
+      Array.isArray(data.steps)
+    );
+  } catch {
+    return false;
+  }
+}, {
+  timeout: 45_000,
+  message: "Waiting for the complete loopback JSON log"
+}).toBe(true);  const { request_data, steps } = JSON.parse(fs.readFileSync(log, "utf8")) as { request_data: { role: string }; steps: { tool: string; result?: { ok?: boolean }; rejected?: string }[] };
   expect(request_data.role).toBe("PATIENT"); // identity comes from the signed token, not the browser
   const byTool = (t: string) => steps.filter((s) => s.tool === t);
   expect(byTool("go_to_page")[0].result?.ok).toBe(true);
