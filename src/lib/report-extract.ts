@@ -33,11 +33,11 @@ export interface ReportDraft {
 // Known tests: synonyms → code and the units we accept for it.
 const TESTS: { code: string; name: string; syn: string[]; units: string[] }[] = [
   { code: "HGB", name: "Haemoglobin", syn: ["haemoglobin", "hemoglobin", "hb", "hgb"], units: ["g/dL"] },
-  { code: "WBC", name: "White blood cell count", syn: ["total wbc count", "wbc count", "wbc", "total leucocyte count", "tlc", "white blood cell count", "total leukocyte count"], units: ["×10³/µL", "10^3/uL", "10³/µL", "cells/cumm", "/cumm"] },
+  { code: "WBC", name: "White blood cell count", syn: ["total wbc count", "wbc count", "wbc", "total leucocyte count", "tlc", "white blood cell count", "total leukocyte count"], units: ["×10³/µL", "10^3/uL", "10³/µL", "cells/cumm", "/cumm", "cells/µL", "cells/uL"] },
   { code: "RBC", name: "Red blood cell count", syn: ["rbc count", "rbc", "red blood cell count", "total rbc count"], units: ["million/µL", "million/uL", "10^6/uL"] },
-  { code: "PLT", name: "Platelet count", syn: ["platelet count", "platelets", "plt"], units: ["×10³/µL", "10^3/uL", "10³/µL", "lakh/cumm"] },
+  { code: "PLT", name: "Platelet count", syn: ["platelet count", "platelets", "plt"], units: ["×10³/µL", "10^3/uL", "10³/µL", "lakh/cumm", "cells/µL", "cells/uL"] },
   { code: "MCV", name: "Mean corpuscular volume (MCV)", syn: ["mcv", "mean corpuscular volume"], units: ["fL", "fl"] },
-  { code: "FBS", name: "Fasting blood glucose", syn: ["fasting blood sugar", "fasting blood glucose", "fbs", "fasting plasma glucose", "glucose fasting", "blood sugar fasting"], units: ["mg/dL"] },
+  { code: "FBS", name: "Fasting blood glucose", syn: ["fasting blood sugar", "fasting blood glucose", "fasting glucose", "fbs", "fasting plasma glucose", "glucose fasting", "blood sugar fasting"], units: ["mg/dL"] },
   { code: "PPBS", name: "Post-meal blood glucose", syn: ["post prandial blood sugar", "ppbs", "postprandial blood sugar", "glucose pp", "blood sugar pp"], units: ["mg/dL"] },
   { code: "RBS", name: "Random blood glucose", syn: ["random blood sugar", "rbs", "random blood glucose"], units: ["mg/dL"] },
   { code: "HBA1C", name: "HbA1c (glycated haemoglobin)", syn: ["hba1c", "glycated haemoglobin", "glycated hemoglobin", "glycosylated haemoglobin"], units: ["%"] },
@@ -49,9 +49,13 @@ const TESTS: { code: string; name: string; syn: string[]; units: string[] }[] = 
   { code: "FT4", name: "Free T4", syn: ["free t4", "ft4"], units: ["ng/dL"] },
   { code: "CREAT", name: "Serum creatinine", syn: ["serum creatinine", "creatinine"], units: ["mg/dL"] },
   { code: "UREA", name: "Blood urea", syn: ["blood urea", "urea"], units: ["mg/dL"] },
+  { code: "NA", name: "Sodium", syn: ["sodium", "serum sodium"], units: ["mmol/L", "mEq/L"] },
+  { code: "K", name: "Potassium", syn: ["potassium", "serum potassium"], units: ["mmol/L", "mEq/L"] },
 ];
 
-const NUM = String.raw`(\d+(?:\.\d+)?)`;
+// Accept grouped thousands only when the commas are in valid groups.
+const NUM = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)`;
+const numericValue = (s: string) => Number(s.replace(/,/g, ""));
 const DATE_PATTERNS: { re: RegExp; parse: (m: RegExpMatchArray) => string | null }[] = [
   { re: /\b(20\d\d)-(\d{2})-(\d{2})\b/, parse: (m) => `${m[1]}-${m[2]}-${m[3]}` },
   { re: /\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d\d)\b/, parse: (m) => `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` }, // Indian dd/mm/yyyy
@@ -87,7 +91,7 @@ function lookupTest(name: string) {
 }
 
 const slug = (s: string) => `X_${s.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 30)}`;
-const normUnit = (u: string) => u.replace(/\s+/g, "").replace(/^10\^3\/ul$/i, "10^3/uL").replace(/^mg\/dl$/i, "mg/dL").replace(/^g\/dl$/i, "g/dL");
+const normUnit = (u: string) => u.replace(/\s+/g, "").replace(/μ/g, "µ").replace(/^10\^3\/ul$/i, "10^3/uL").replace(/^mg\/dl$/i, "mg/dL").replace(/^g\/dl$/i, "g/dL");
 
 /** Parses one line like "Haemoglobin 11.2 g/dL 12.0 - 15.5". Returns null for lines that are not results. */
 export function parseResultLine(line: string): DraftRow | null {
@@ -98,32 +102,45 @@ export function parseResultLine(line: string): DraftRow | null {
   const name = m[1].trim().replace(/[:\-]+$/, "").trim();
   if (/^(test|investigation|parameter|result|date|age|report|sample|patient|page)\b/i.test(name)) return null;
   const rawValue = m[2].replace(/\s+/g, "");
-  let rest = (m[4] ?? "").trim();
+  // Many laboratory tables end with a separate flag column. Ignore that printed
+  // flag for parsing, but retain the complete source line as evidence. In
+  // compact PDF text, a flag can directly follow the last range number.
+  let rest = (m[4] ?? "").trim().replace(/(?:\s+(?:low|high|normal|within range|abnormal|[HL])|(?<=\d)(?:low|high|normal))$/i, "").trim();
   const issues: string[] = [];
 
   let refLow: number | null = null, refHigh: number | null = null, refText: string | null = null;
-  const between = rest.match(new RegExp(`${NUM}\\s*(?:-|–|to)\\s*${NUM}\\s*$`));
-  const upper = rest.match(new RegExp(`(?:<|≤|up ?to|less than)\\s*${NUM}\\s*$`, "i"));
-  const lower = rest.match(new RegExp(`(?:>|≥|more than|greater than)\\s*${NUM}\\s*$`, "i"));
+  const between = rest.match(new RegExp(`${NUM}\\s*(?:-|–|—|−|to)\\s*${NUM}\\s*$`, "i"));
+  const upper = rest.match(new RegExp(`(?:<=|<|≤|up ?to|less than|below|at most)\\s*${NUM}\\s*$`, "i"));
+  const lower = rest.match(new RegExp(`(?:>=|>|≥|more than|greater than|above|at least)\\s*${NUM}\\s*$`, "i"));
+  const upperAfter = rest.match(new RegExp(`${NUM}\\s+or\\s+(?:below|less)\\s*$`, "i"));
+  const lowerAfter = rest.match(new RegExp(`${NUM}\\s+or\\s+(?:above|more)\\s*$`, "i"));
   if (between) {
-    refLow = Number(between[1]); refHigh = Number(between[2]); refText = between[0].trim(); rest = rest.slice(0, between.index).trim();
+    refLow = numericValue(between[1]); refHigh = numericValue(between[2]); refText = between[0].trim(); rest = rest.slice(0, between.index).trim();
     if (refLow > refHigh) { issues.push("Reference range looks reversed — check it"); }
-  } else if (upper) {
-    refHigh = Number(upper[1]); refText = upper[0].trim(); rest = rest.slice(0, upper.index).trim();
-  } else if (lower) {
-    refLow = Number(lower[1]); refText = lower[0].trim(); rest = rest.slice(0, lower.index).trim();
+  } else if (upper || upperAfter) {
+    const bound = (upper || upperAfter)!;
+    refHigh = numericValue(bound[1]); refText = bound[0].trim(); rest = rest.slice(0, bound.index).trim();
+  } else if (lower || lowerAfter) {
+    const bound = (lower || lowerAfter)!;
+    refLow = numericValue(bound[1]); refText = bound[0].trim(); rest = rest.slice(0, bound.index).trim();
   } else {
-    issues.push("No reference range printed — none will be shown");
+    issues.push("Reference range not recognised or not printed — check the original report");
   }
 
   const test = lookupTest(name);
   const unitRaw = rest;
-  const unit = normUnit(unitRaw);
-  if (!unitRaw) issues.push("Unit missing — add it from the report");
+  let unit = normUnit(unitRaw);
+  // An unrecognised field is not a valid confirmed unit. Preserve the original
+  // text in the warning and sourceLine so the reviewer can correct it.
+  if (unit.length > 20) {
+    issues.push(`Unit or adjacent columns could not be separated: “${unitRaw}” — enter the unit from the report`);
+    unit = "";
+  }
+  if (!unit) issues.push("Unit missing — add it from the report");
   else if (test && !test.units.some((u) => normUnit(u).toLowerCase() === unit.toLowerCase())) issues.push(`Unit “${unitRaw}” not recognised for this test — check it`);
   if (!test) issues.push("Test name not recognised — check the name");
 
-  const numeric = /^[<>]/.test(rawValue) ? null : Number(rawValue);
+  const numeric = /^[<>]/.test(rawValue) ? null : numericValue(rawValue);
   if (numeric === null) issues.push("Value is a limit, not a number");
   return {
     name: test?.name ?? name, code: test?.code ?? slug(name), known: Boolean(test),
@@ -156,7 +173,7 @@ export const confirmSchema = z
         z
           .object({
             name: z.string().trim().min(1).max(80),
-            code: z.string().trim().regex(/^[A-Z0-9_]{2,40}$/),
+            code: z.string().trim().regex(/^[A-Z0-9_]{1,40}$/),
             value: z.number().finite().nullable(),
             valueText: z.string().trim().max(20).nullable().optional(),
             unit: z.string().trim().min(1, "Every value needs a unit").max(20),
