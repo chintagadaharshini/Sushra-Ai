@@ -25,7 +25,7 @@ describe("extraction never invents values", () => {
     expect(parseResultLine("Total Cholesterol 205 mg/dL < 200")).toMatchObject({ code: "TCHOL", refLow: null, refHigh: 200, refText: "< 200" });
     const vitD = parseResultLine("Vitamin D (25-OH) 18 ng/mL")!;
     expect(vitD).toMatchObject({ known: false, refLow: null, refHigh: null });
-    expect(vitD.issues.join(" ")).toMatch(/No reference range printed — none will be shown/);
+    expect(vitD.issues.join(" ")).toMatch(/Reference range not recognised or not printed/);
     expect(parseResultLine("Total WBC Count 7.4 107 3/uL 4.0-11.0")!.issues.join(" ")).toMatch(/not recognised/); // OCR-mangled unit
     expect(parseResultLine("HDL Cholesterol 46 mg/dL 40 - 60")!.code).toBe("HDL"); // longest synonym wins
   });

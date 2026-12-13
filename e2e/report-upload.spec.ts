@@ -9,8 +9,8 @@ test("PDF upload: flagged preview → patient confirms → record with source li
   await page.getByLabel("Report file").setInputFiles("samples/reports/synthetic-cbc-report.pdf");
   await expect(page.getByTestId("draft-row")).toHaveCount(6);
   const vitD = page.getByTestId("draft-row").filter({ hasText: "Vitamin D" });
-  await expect(vitD.getByTestId("row-issue").first()).toContainText("No reference range printed");
-  await expect(page.getByLabel("Report date")).toHaveValue("2026-12-02");
+await expect(vitD.getByTestId("row-issue").first())
+  .toContainText("Reference range not recognised or not printed");  await expect(page.getByLabel("Report date")).toHaveValue("2026-12-02");
   // Save is blocked until the person says they compared the values
   const save = page.getByRole("button", { name: "Save as a record" });
   await expect(save).toBeDisabled();
@@ -27,4 +27,9 @@ test("PDF upload: flagged preview → patient confirms → record with source li
   await page.getByLabel("Report file").setInputFiles("samples/reports/synthetic-cbc-report.pdf");
   await expect(page.getByRole("alert").filter({ hasText: "already uploaded" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the saved record" })).toBeVisible();
+    await expect(vitD.getByTestId("row-issue").first())
+    .toContainText("Reference range not recognised or not printed");
+
+  await expect(page.getByLabel("Report date"))
+    .toHaveValue("2026-12-02");
 });

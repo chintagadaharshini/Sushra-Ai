@@ -42,7 +42,10 @@ export function ReportUploader() {
     }
   }
 
-  const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch, issues: r.issues.filter((i) => !i.startsWith("Unit") || !("unit" in patch)) } : r)));
+  const update = (key: number, patch: Partial<Row>) => {
+    setChecked(false); // edits require a new explicit confirmation
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch, issues: r.issues.filter((i) => !i.startsWith("Unit") || !("unit" in patch)) } : r)));
+  };
 
   async function save() {
     if (!uploadId) return;
@@ -54,7 +57,7 @@ export function ReportUploader() {
       };
       const res = await fetch(`/api/reports/${uploadId}/confirm`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const d = (await res.json().catch(() => ({}))) as { recordId?: string; error?: string; issues?: { path: (string | number)[]; message: string }[] };
-      if (!res.ok) throw new Error(d.issues?.[0] ? `${d.issues[0].message}${typeof d.issues[0].path[1] === "number" ? ` (row ${d.issues[0].path[1] + 1})` : ""}` : d.error ?? "Could not save.");
+      if (!res.ok) throw new Error(d.issues?.[0] ? `${typeof d.issues[0].path[1] === "number" ? `Row ${d.issues[0].path[1] + 1}${d.issues[0].path[2] ? `, ${String(d.issues[0].path[2])}` : ""}: ` : ""}${d.issues[0].message}` : d.error ?? "Could not save.");
       router.push(`/records/${d.recordId}`);
     } catch (e) {
       setError({ text: (e as Error).message });
@@ -92,7 +95,7 @@ export function ReportUploader() {
         <Card>
           <CardHeader><CardTitle>Check the values before saving</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            <p className="flex items-start gap-2 rounded-xl bg-cream p-3 text-sm text-ink-soft"><ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />Read {draft.method === "OCR" ? `from the image by OCR (confidence ${draft.ocrConfidence ?? "?"}%)` : "from the PDF text"}. Nothing was guessed: empty fields were not on the report. Compare each row with your paper report and correct anything that is wrong.</p>
+            <p className="flex items-start gap-2 rounded-xl bg-cream p-3 text-sm text-ink-soft"><ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />Read {draft.method === "OCR" ? `from the image by OCR (confidence ${draft.ocrConfidence ?? "?"}%)` : "from the PDF text"}. Empty fields may be missing from the report or may not have been recognised. Compare each row with your paper report and correct anything that is wrong.</p>
             {draft.issues.length > 0 && <ul className="space-y-1" data-testid="draft-issues">{draft.issues.map((i) => <li key={i} className="flex items-center gap-2 text-sm text-warn"><AlertTriangle className="size-4" aria-hidden />{i}</li>)}</ul>}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div><Label htmlFor="r-title">Report name</Label><Input id="r-title" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
