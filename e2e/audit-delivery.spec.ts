@@ -7,11 +7,19 @@ test("voice navigation persists its audit event", async ({ page }) => {
 
   const url = new URL(process.env.DATABASE_URL ?? "");
 
-  if (
-    url.hostname !==
-      "ep-soft-mouse-bi3u6myk.c-5.ap-southeast-1.aws.neon.tech" ||
-    url.pathname !== "/neondb"
-  ) {
+  const isNeonE2E =
+    url.hostname ===
+      "ep-soft-mouse-bi3u6myk.c-5.ap-southeast-1.aws.neon.tech" &&
+    url.pathname === "/neondb";
+
+  const isLocalRegression =
+    url.hostname === "127.0.0.1" &&
+    url.port === "55432" &&
+    url.pathname === "/sushra_regression" &&
+    url.username === "sushra_regression" &&
+    process.env.BASE_URL === "http://127.0.0.1:3100";
+
+  if (!isNeonE2E && !isLocalRegression) {
     throw new Error("E2E database required");
   }
 

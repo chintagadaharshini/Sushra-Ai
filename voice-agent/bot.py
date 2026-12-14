@@ -1,18 +1,9 @@
-"""Sushra AI real-time voice agent (Pipecat).
-
-Pipeline: mic -> Sarvam Saaras STT -> Groq LLM (tool calling) -> Sarvam Bulbul TTS -> speaker.
-The transport is either a WebSocket (default; works behind HTTP-only hosts like Render) or
-SmallWebRTC (local/self-hosted). Tools run in the user's signed-in browser via RTVI messages
-(see actions.py).
-"""
-
+"""Sushra AI voice pipeline with independently selectable STT, LLM and TTS."""
 from __future__ import annotations
 
 import os
 from typing import Any
-
 from loguru import logger
-
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 from pipecat.audio.vad.silero import SileroVADAnalyzer
@@ -21,7 +12,6 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair, LLMUserAggregatorParams
-from pipecat.services.groq.llm import GroqLLMService
 from pipecat.services.llm_service import FunctionCallParams
 from pipecat.services.sarvam.stt import SarvamSTTService
 from pipecat.services.sarvam.tts import SarvamTTSService
@@ -31,40 +21,35 @@ from pipecat.turns.user_mute.always_user_mute_strategy import AlwaysUserMuteStra
 from pipecat.turns.user_mute.function_call_user_mute_strategy import FunctionCallUserMuteStrategy
 from pipecat.turns.user_mute.mute_until_first_bot_complete_user_mute_strategy import MuteUntilFirstBotCompleteUserMuteStrategy
 from pipecat.workers.runner import WorkerRunner
-
 from actions import TOOL_SPECS, ActionBridge, ActionError, tool_to_action
 from prompts import GREETING, system_prompt
 from transports import IN_RATE, OUT_RATE
+from llm_provider import build_llm, provider_name
+from stt_provider import LocalSTTService, stt_provider_name
+from tts_provider import build_piper_tts, tts_provider_name
 
 LANGUAGE = {"en": Language.EN_IN, "hi": Language.HI_IN, "te": Language.TE_IN}
-
-# Recognition hints (Saaras v4): app vocabulary in Telugu, Hindi and English, so short
-# commands spoken by elderly users are not mis-heard as unrelated words.
 KEYTERMS = [
     "హెల్త్ రికార్డ్స్", "రిపోర్ట్", "బ్లడ్ టెస్ట్", "వివరించు", "చూపించు", "తెరువు", "ఆసుపత్రి", "అపాయింట్‌మెంట్", "ప్రొఫైల్", "నగరం",
     "విశాఖపట్నం", "హైదరాబాద్", "విజయవాడ", "షుగర్", "కొలెస్ట్రాల్", "థైరాయిడ్", "అవును", "వద్దు",
-    "हेल्थ रिकॉर्ड", "रिपोर्ट", "ब्लड टेस्ट", "समझाओ", "दिखाओ", "अस्पताल", "अपॉइंटमेंट", "शहर", "हाँ", "नहीं",
+    "हेल्थ रिकॉर्ड", "रिपोर्ट", "ब्लड टेस्ट", "अस्पताल", "अपॉइंटमेंट", "शहर", "हाँ", "नहीं",
     "health records", "blood test", "report", "explain", "hospital", "appointment", "profile", "Visakhapatnam", "Hyderabad",
     "cholesterol", "thyroid", "prescription", "patients", "ASHA", "Sushra", "సుశ్రా", "सुश्रा",
 ]
 
 
 def mute_strategies():
-    """Echo protection. Laptop/phone speakers leak the bot's voice into the mic, which the
-    STT then transcribes as nonsense and treats as an interruption. By default the user is
-    muted while the bot speaks; set STUDIO_BARGE_IN=1 (with headphones) to allow barge-in."""
+    """Default echo protection; enable barge-in only with headphones."""
     if os.getenv("STUDIO_BARGE_IN") == "1":
         return [MuteUntilFirstBotCompleteUserMuteStrategy(), FunctionCallUserMuteStrategy()]
     return [AlwaysUserMuteStrategy(), FunctionCallUserMuteStrategy()]
 
 
 def build_tools() -> ToolsSchema:
-    return ToolsSchema(
-        standard_tools=[
-            FunctionSchema(name=s["name"], description=s["description"], properties=s["properties"], required=s["required"])
-            for s in TOOL_SPECS
-        ]
-    )
+    return ToolsSchema(standard_tools=[
+        FunctionSchema(name=s["name"], description=s["description"], properties=s["properties"], required=s["required"])
+        for s in TOOL_SPECS
+    ])
 
 
 async def run_bot(transport: BaseTransport, request_data: dict[str, Any] | None) -> None:
@@ -72,35 +57,53 @@ async def run_bot(transport: BaseTransport, request_data: dict[str, Any] | None)
     lang = data.get("lang") if data.get("lang") in LANGUAGE else "en"
     first_name = str(data.get("firstName") or "")[:40]
     role = data.get("role") if data.get("role") in ("PATIENT", "DOCTOR", "ASHA") else "PATIENT"
-    logger.info(f"Starting voice session (lang={lang}, transport={type(transport).__name__})")  # never log transcripts or health data
+    logger.info(f"Starting voice session (lang={lang}, transport={type(transport).__name__})")
 
-    stt_model = os.getenv("STT_MODEL", "saaras:v4")
-    stt = SarvamSTTService(
-        api_key=os.environ["SARVAM_API_KEY"],
-        settings=SarvamSTTService.Settings(model=stt_model, language=LANGUAGE[lang]),
-        keyterms=KEYTERMS if stt_model == "saaras:v4" else None,
-    )
-    tts = SarvamTTSService(
-        api_key=os.environ["SARVAM_API_KEY"],
-        settings=SarvamTTSService.Settings(model=os.getenv("TTS_MODEL", "bulbul:v3"), language=LANGUAGE[lang], voice=os.getenv("TTS_VOICE", "priya"), pace=0.95),
-    )
-    llm = GroqLLMService(
-        api_key=os.environ["GROQ_API_KEY"],
-        settings=GroqLLMService.Settings(
-            model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-            system_instruction=system_prompt(lang, first_name, role),
-        ),
-    )
+    stt_provider = stt_provider_name()
+    if stt_provider == "local":
+        stt = LocalSTTService(lang=lang)
+        await stt.prepare()
+    elif stt_provider == "sarvam":
+        stt_model = os.getenv("STT_MODEL", "saaras:v4")
+        stt = SarvamSTTService(
+            api_key=os.environ["SARVAM_API_KEY"],
+            settings=SarvamSTTService.Settings(model=stt_model, language=LANGUAGE[lang]),
+            keyterms=KEYTERMS if stt_model == "saaras:v4" else None,
+        )
+    else:
+        raise ValueError("Unsupported STT_PROVIDER")
+    logger.info(f"STT provider: {stt_provider}")
+
+    tts_provider = tts_provider_name()
+    if tts_provider == "piper":
+        tts = build_piper_tts(lang)
+    elif tts_provider == "sarvam":
+        tts = SarvamTTSService(
+            api_key=os.environ["SARVAM_API_KEY"],
+            settings=SarvamTTSService.Settings(
+                model=os.getenv("TTS_MODEL", "bulbul:v3"), language=LANGUAGE[lang],
+                voice=os.getenv("TTS_VOICE", "priya"), pace=0.95,
+            ),
+        )
+    else:
+        raise ValueError("Unsupported TTS_PROVIDER")
+    logger.info(f"TTS provider: {tts_provider}")
+
+    instruction = system_prompt(lang, first_name, role)
+    if provider_name() == "ollama":
+        instruction += ("\nLocal prototype: use existing tools for record information. "
+                        "Do not invent medical facts, diagnoses, dosages or numbers. "
+                        "Ask the user to repeat ambiguous speech; do not infer confirmation.")
+    llm = build_llm(instruction)
+    logger.info(f"LLM provider: {provider_name()}")
 
     context = LLMContext(tools=build_tools())
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
         context, user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer(), user_mute_strategies=mute_strategies())
     )
-
     pipeline = Pipeline([transport.input(), stt, user_aggregator, llm, tts, transport.output(), assistant_aggregator])
     worker = PipelineWorker(pipeline, params=PipelineParams(enable_metrics=False, audio_in_sample_rate=IN_RATE, audio_out_sample_rate=OUT_RATE))
     rtvi = worker.rtvi
-
     bridge = ActionBridge(send=rtvi.send_server_message)
 
     async def handle_tool(params: FunctionCallParams) -> None:
