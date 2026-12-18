@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAssistant, type DiaryEntry } from "@/lib/voice/store";
-import { executeIntent, handleUtterance, type ExecDeps, type TurnResult } from "@/lib/voice/executor";
+import { executeIntent, handleUtterance, type CarePatientRef, type ExecDeps, type TurnResult } from "@/lib/voice/executor";
 import { formRegistry } from "@/lib/voice/form-bridge";
 import { WebSpeechRecognizer, SPEECH_ERROR_TEXT, type SpeechErrorCode } from "@/lib/voice/speech";
 import { checkCloudTts, speaker } from "@/lib/voice/tts";
@@ -107,6 +107,22 @@ export function useAssistantEngine() {
           router.refresh(); // timeline / dashboard show the new entry
           return saved;
         },
+        listPatients: async () => (await api<{ patients: CarePatientRef[] }>("/api/care/patients")).patients,
+        saveVisit: async (patientId: string, body: Record<string, unknown>) => {
+          const saved = await api<{ record: { id: string } }>(`/api/care/patients/${encodeURIComponent(patientId)}/records`, { method: "POST", body: JSON.stringify(body) });
+          router.refresh(); // the patient page and dashboard show the new visit
+          return { id: saved.record.id };
+        },
+        saveReminder: async (r) => {
+          const saved = await api<{ reminder: { id: string } }>("/api/reminders", { method: "POST", body: JSON.stringify(r) });
+          router.refresh();
+          return { id: saved.reminder.id };
+        },
+        verifySaved: async (kind, id) => {
+          const url = kind === "record" ? `/api/records/${encodeURIComponent(id)}` : `/api/reminders/${encodeURIComponent(id)}`;
+          const res = await fetch(url, { headers: VOICE_HEADERS });
+          return res.ok;
+        },
         interpret: async (text: string, lang: Lang): Promise<Intent | null> => {
           const r = await api<{ configured: boolean; intent: unknown }>("/api/assistant/interpret", { method: "POST", body: JSON.stringify({ text: text.slice(0, 300), lang }) });
           if (!r.configured || !r.intent) return null;
@@ -182,14 +198,20 @@ export function useAssistantEngine() {
       const s = useAssistant.getState();
       const a = action as { kind?: string; text?: unknown; intent?: unknown };
       let result: TurnResult;
-      if (a?.kind === "reply" && typeof a.text === "string" && /^(yes|no|[1-5])$/.test(a.text)) {
+      if (a?.kind === "reply" && typeof a.text === "string" && /^(yes|no|[1-9])$/.test(a.text)) {
         result = await handleUtterance(a.text, deps);
       } else if (a?.kind === "diary" && typeof a.text === "string" && a.text.trim()) {
         // Studio voice: the agent passes the user's own words; values are parsed here, deterministically.
         result = await executeIntent({ type: "LOG_HEALTH_ENTRY", params: { diaryText: a.text.trim().slice(0, 300) } }, deps);
+      } else if ((a?.kind === "visit" || a?.kind === "reminder") && typeof a.text === "string" && a.text.trim()) {
+        // Same rule as the diary: the agent passes the worker's own words; values are parsed here.
+        const words = a.text.trim().slice(0, 300);
+        result = await executeIntent(a.kind === "visit" ? { type: "ADD_VISIT", params: { visitText: words } } : { type: "SET_REMINDER", params: { reminderText: words } }, deps);
       } else if (a?.kind === "intent") {
         const parsed = intentSchema.safeParse(a.intent);
         if (!parsed.success || parsed.data.type === "UNKNOWN") return { ok: false, error: "Rejected: invalid action" };
+        // Health values only ever come from the user's own words (kind "diary" / "visit" / "reminder").
+        if (["LOG_HEALTH_ENTRY", "ADD_VISIT", "SET_REMINDER"].includes(parsed.data.type)) return { ok: false, error: "Rejected: pass the user's words with the dedicated tool" };
         result = await executeIntent(parsed.data, deps);
       } else {
         return { ok: false, error: "Rejected: unknown action" };

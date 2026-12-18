@@ -1,13 +1,16 @@
 import { ApiError, json, withAuth } from "@/server/http";
 import { prisma } from "@/server/db";
 import { activeCareConsent } from "@/server/care";
-import { audit } from "@/server/audit";
+import { audit, channelOf } from "@/server/audit";
 import { ashaVisitSchema, doctorNoteSchema } from "@/lib/domain";
 import { consultationExplain, homeVisitExplain, prescriptionExplain } from "@/lib/care-notes";
 
 /** Doctors add consultation notes / prescriptions; ASHA workers record home visits. Consent required. */
 export const POST = withAuth<{ params: Promise<{ id: string }> }>(async (req, user, { params }) => {
-  if (req.headers.get("x-sv-channel") === "VOICE") throw new ApiError(403, "Clinical entries must be submitted on screen.", "HUMAN_REQUIRED");
+  // Doctors' clinical notes and prescriptions are entered on screen only. An ASHA home visit may come
+  // from the voice assistant, which sends it only after the worker confirmed the values on screen.
+  const channel = channelOf(req);
+  if (channel === "VOICE" && user.role !== "ASHA") throw new ApiError(403, "Clinical entries must be submitted on screen.", "HUMAN_REQUIRED");
   const { id: patientId } = await params;
   if (!(await activeCareConsent(user.id, patientId))) throw new ApiError(404, "Patient not found", "NOT_FOUND");
   const raw = await req.json();
@@ -57,6 +60,6 @@ export const POST = withAuth<{ params: Promise<{ id: string }> }>(async (req, us
       },
     });
   }
-  await audit({ userId: user.id, action: user.role === "DOCTOR" ? "CLINICAL_NOTE_ADDED" : "HOME_VISIT_RECORDED", entity: "HealthRecord", entityId: record.id });
+  await audit({ userId: user.id, action: user.role === "DOCTOR" ? "CLINICAL_NOTE_ADDED" : "HOME_VISIT_RECORDED", entity: "HealthRecord", entityId: record.id, channel });
   return json({ record: { id: record.id, title: record.title } }, 201);
 }, ["DOCTOR", "ASHA"]);

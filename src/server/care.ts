@@ -26,19 +26,25 @@ export async function canViewPatient(user: Pick<SessionUser, "id" | "role" | "pr
   return Boolean(await activeCareConsent(user.id, patientId));
 }
 
-/** Patients who currently share their records with this doctor / ASHA worker. */
+/**
+ * Patients who currently share their records with this doctor / ASHA worker, oldest share first so a
+ * patient's list number stays the same when new patients are added. `number` is the position in the
+ * full list (also when a search filters it), which is what "select patient 20" refers to.
+ */
 export async function listCarePatients(granteeUserId: string, q?: string) {
   const consents = await prisma.consentRecord.findMany({
     where: { grantedToUserId: granteeUserId, purpose: "CARE_ACCESS", ...activeConsentWhere() },
     include: { patient: { include: { records: { orderBy: { recordDate: "desc" }, take: 1, select: { recordDate: true, title: true } }, _count: { select: { records: true } } } } },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   const seen = new Set<string>();
   const needle = q?.trim().toLowerCase();
   return consents
     .filter((c) => (seen.has(c.patientId) ? false : (seen.add(c.patientId), true)))
-    .filter((c) => !needle || `${c.patient.fullName} ${c.patient.city ?? ""} ${c.patient.healthId}`.toLowerCase().includes(needle))
-    .map((c) => ({
+    .map((c, i) => ({ c, number: i + 1 }))
+    .filter(({ c }) => !needle || `${c.patient.fullName} ${c.patient.city ?? ""} ${c.patient.healthId}`.toLowerCase().includes(needle))
+    .map(({ c, number }) => ({
+      number,
       patientId: c.patientId,
       fullName: c.patient.fullName,
       gender: c.patient.gender,

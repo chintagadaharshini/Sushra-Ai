@@ -5,7 +5,7 @@ import { getSessionUser } from "@/server/session";
 import { listCarePatients } from "@/server/care";
 import { PageHeader } from "@/components/app/page-header";
 import { TryCommand } from "@/components/app/try-command";
-import { CarePatientsVoiceContext } from "./voice-context";
+import { ActivePatientBanner, CarePatientsVoiceContext } from "./voice-context";
 import { formatDate } from "@/lib/domain";
 
 export const metadata = { title: "My patients" };
@@ -24,16 +24,17 @@ export default async function PatientsPage({ searchParams }: { searchParams: Pro
         )}
         <TryCommand cmd={user.role === "ASHA" ? "నా రోగులను చూపించు" : "Open my patients"} />
       </PageHeader>
+      <ActivePatientBanner />
       <form className="relative mb-5" role="search">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4.5 -translate-y-1/2 text-muted" aria-hidden />
-        <input name="q" defaultValue={q} aria-label="Search patients" placeholder="Search by name, city or Health ID" className="h-12 w-full rounded-xl border border-line bg-white pl-10 pr-3 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" />
+        <input name="q" defaultValue={q} aria-label="Search patients" placeholder="Search by name, city or Health ID — or say “select patient 12”" className="h-12 w-full rounded-xl border border-line bg-white pl-10 pr-3 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100" />
       </form>
       {patients.length === 0 && <p className="rounded-2xl border border-line bg-white p-8 text-center text-muted">{q ? "No patients match." : "No patients are sharing their records with you yet."}</p>}
       <ol className="space-y-2.5">
-        {patients.map((p, i) => (
+        {patients.map((p) => (
           <li key={p.patientId}>
             <Link href={`/patients/${p.patientId}`} data-testid="patient-row" className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-white p-4 shadow-soft hover:border-brand-300">
-              <span className="hidden w-6 text-center text-sm font-bold text-muted sm:block">{i + 1}</span>
+              <span className="w-8 shrink-0 text-center text-sm font-bold text-muted" data-testid="patient-number" aria-label={`Patient number ${p.number}`}>{p.number}</span>
               <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand-100 text-lg font-bold text-brand-800">{p.fullName[0]}</span>
               <span className="min-w-0 flex-1">
                 <span className="block font-bold">{p.fullName}</span>

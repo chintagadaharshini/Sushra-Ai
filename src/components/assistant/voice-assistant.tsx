@@ -43,6 +43,8 @@ const UI: Record<string, Record<Lang, string>> = {
   "awaiting-confirmation": { en: "Waiting for your yes or no", hi: "आपके हाँ या नहीं का इंतज़ार", te: "మీ అవును/వద్దు కోసం ఎదురుచూస్తున్నాను" },
   "awaiting-choice": { en: "Waiting for your choice", hi: "आपके चुनाव का इंतज़ार", te: "మీ ఎంపిక కోసం ఎదురుచూస్తున్నాను" },
   yes: { en: "Yes, change it", hi: "हाँ, बदलें", te: "అవును, మార్చండి" },
+  yesSave: { en: "Yes, save", hi: "हाँ, सेव करें", te: "అవును, సేవ్ చేయండి" },
+  activePatient: { en: "Active patient", hi: "चुना गया मरीज़", te: "ఎంపిక చేసిన రోగి" },
   no: { en: "No, cancel", hi: "नहीं, रद्द करें", te: "వద్దు, రద్దు" },
   proposed: { en: "Proposed change", hi: "प्रस्तावित बदलाव", te: "ప్రతిపాదిత మార్పు" },
   unsupported: {
@@ -170,13 +172,20 @@ function MessageBubble({ m, onChoose, onConfirm, lang }: { m: ChatMessage; onCho
         {p?.kind === "confirm" && !m.resolved && (
           <div className="mt-2.5 rounded-xl border border-brand-200 bg-brand-50 p-3">
             <p className="text-xs font-bold uppercase tracking-wide text-brand-800">{UI.proposed[lang]}</p>
-            <p className="mt-1 text-sm">
-              <span className="font-semibold capitalize">{p.displayField}</span>:{" "}
-              {p.previousDisplay && <><span className="text-muted line-through">{p.previousDisplay}</span> → </>}
-              <span className="font-bold">{p.displayValue}</span>
-            </p>
+            {p.lines?.length ? (
+              <div className="mt-1 text-sm" data-testid="confirm-card">
+                <p className="font-semibold">{p.displayField}</p>
+                <ul className="mt-1 space-y-0.5">{p.lines.map((l) => <li key={l} className="font-bold">{l}</li>)}</ul>
+              </div>
+            ) : (
+              <p className="mt-1 text-sm" data-testid="confirm-card">
+                <span className="font-semibold capitalize">{p.displayField}</span>:{" "}
+                {p.previousDisplay && <><span className="text-muted line-through">{p.previousDisplay}</span> → </>}
+                <span className="font-bold">{p.displayValue}</span>
+              </p>
+            )}
             <div className="mt-2.5 flex gap-2">
-              <button onClick={() => onConfirm(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 cursor-pointer"><Check className="size-4" />{UI.yes[lang]}</button>
+              <button onClick={() => onConfirm(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 cursor-pointer"><Check className="size-4" />{p.visit || p.reminder ? UI.yesSave[lang] : UI.yes[lang]}</button>
               <button onClick={() => onConfirm(false)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-sm font-semibold hover:bg-cream cursor-pointer"><X className="size-4" />{UI.no[lang]}</button>
             </div>
           </div>
@@ -189,6 +198,7 @@ function MessageBubble({ m, onChoose, onConfirm, lang }: { m: ChatMessage; onCho
 export function VoiceAssistant({ userName }: { userName: string }) {
   const { open, setOpen, status, lang, setLang, voiceOn, setVoiceOn, interim, messages, ttsNotice, setTtsNotice, clearConversation, resolveMessage } = useAssistant();
   const engine = useAssistantEngine();
+  const activePatient = useAssistant((s) => s.ctx.activePatient);
   const [text, setText] = useState("");
   const [supported, setSupported] = useState<boolean | null>(null);
   const [mode, setMode] = useState<"browser" | "studio">("browser");
@@ -292,7 +302,14 @@ export function VoiceAssistant({ userName }: { userName: string }) {
             <div className="border-b border-line/70 px-4 pb-2.5 pt-3">
               <div className="flex items-center gap-2.5">
                 <Orb size={34} active={status === "speaking"} />
-                <p className="flex-1 text-[0.95rem] font-extrabold">Sushra AI</p>
+                <p className="min-w-0 flex-1 text-[0.95rem] font-extrabold">
+                  Sushra AI
+                  {activePatient && (
+                    <span className="ml-2 inline-block max-w-[11rem] truncate rounded-md bg-brand-100 px-1.5 py-0.5 align-middle text-[0.7rem] font-bold text-brand-800" data-testid="panel-active-patient" title={UI.activePatient[lang]}>
+                      {activePatient.number ? `#${activePatient.number} ` : ""}{activePatient.name}
+                    </span>
+                  )}
+                </p>
                 <button onClick={() => { setVoiceOn(!voiceOn); if (voiceOn) engine.stopAll(); }} aria-pressed={voiceOn} aria-label={voiceOn ? "Turn spoken replies off" : "Turn spoken replies on"}
                   className="grid size-9 place-items-center rounded-lg hover:bg-cream cursor-pointer" title="Voice replies">
                   {voiceOn ? <Volume2 className="size-4.5" /> : <VolumeX className="size-4.5" />}
