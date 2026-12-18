@@ -4,6 +4,8 @@ import { prisma } from "@/server/db";
 import { taskSummary } from "@/server/care-tasks";
 import { TaskSummaryCard } from "@/components/care/task-summary-card";
 import { listCarePatients } from "@/server/care";
+import { listReminders } from "@/server/reminders";
+import { RemindersCard } from "@/components/care/reminders-card";
 import type { SessionUser } from "@/server/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +15,7 @@ import { formatDate, professionalVerification } from "@/lib/domain";
 export async function AshaDashboard({ user }: { user: SessionUser }) {
   const a = user.ashaProfile!;
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const [patients, tasks] = await Promise.all([listCarePatients(user.id), taskSummary(user)]);
+  const [patients, tasks, reminders] = await Promise.all([listCarePatients(user.id), taskSummary(user), listReminders(user)]);
   const activeIds = patients.map((p) => p.patientId);
   const mine = { authorUserId: user.id, recordType: "HOME_VISIT" };
   const [visits, visitsThisMonth, lastVisits, registered] = await Promise.all([
@@ -67,7 +69,8 @@ export async function AshaDashboard({ user }: { user: SessionUser }) {
         ))}
       </section>
 
-      <div className="mb-6">
+      <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <RemindersCard reminders={reminders} tryCmd="రేపు ఉదయం 10 గంటలకు బీపీ చెక్ గురించి గుర్తు చేయి" />
         <TaskSummaryCard title="My assigned follow-ups" tasks={tasks.all} empty="No follow-ups assigned to you." href="/patients" linkLabel="My patients" patientLinks testId="asha-followups" />
       </div>
 
@@ -105,6 +108,8 @@ export async function AshaDashboard({ user }: { user: SessionUser }) {
             <CardHeader><CardTitle>Try a voice command</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <TryCommand cmd="నా రోగులను చూపించు" />
+              <TryCommand cmd="Select patient 20" />
+              <TryCommand cmd="मरीज़ नंबर 12 चुनो" />
               <TryCommand cmd="కొత్త రోగిని నమోదు చేయి" />
               <TryCommand cmd="नया मरीज़ रजिस्टर करो" />
             </CardContent>

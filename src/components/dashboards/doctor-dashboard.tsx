@@ -4,6 +4,8 @@ import { prisma } from "@/server/db";
 import { taskSummary } from "@/server/care-tasks";
 import { TaskSummaryCard } from "@/components/care/task-summary-card";
 import { listCarePatients } from "@/server/care";
+import { listReminders } from "@/server/reminders";
+import { RemindersCard } from "@/components/care/reminders-card";
 import type { SessionUser } from "@/server/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +14,7 @@ import { formatDate, professionalVerification } from "@/lib/domain";
 
 export async function DoctorDashboard({ user }: { user: SessionUser }) {
   const d = user.doctorProfile!;
-  const [patients, tasks] = await Promise.all([listCarePatients(user.id), taskSummary(user)]);
+  const [patients, tasks, reminders] = await Promise.all([listCarePatients(user.id), taskSummary(user), listReminders(user)]);
   const activeIds = patients.map((p) => p.patientId);
   const [myNotes, notesWritten] = await Promise.all([
     // Only patients who still share access: after revocation the doctor sees no name or record title.
@@ -73,6 +75,7 @@ export async function DoctorDashboard({ user }: { user: SessionUser }) {
       <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <TaskSummaryCard title="Overdue follow-ups & barriers" tasks={[...new Map([...tasks.overdue, ...tasks.barriers].map((t) => [t.id, t])).values()]} empty="No overdue follow-ups." href="/patients" linkLabel="My patients" patientLinks testId="doctor-overdue" />
         <TaskSummaryCard title="Awaiting your confirmation" tasks={tasks.awaiting} empty="No patient-reported completions to confirm." href="/patients" linkLabel="My patients" patientLinks testId="doctor-awaiting" />
+        <RemindersCard reminders={reminders} tryCmd="Remind me tomorrow at 10 am to review lab results" />
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">

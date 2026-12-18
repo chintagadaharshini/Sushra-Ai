@@ -3,6 +3,7 @@ import "dotenv/config";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/server/crypto";
+import { seedAshaWorkspace } from "./seed-asha-workspace";
 
 export const SEED_PASSWORD = "Sushra@123";
 
@@ -12,6 +13,7 @@ export async function seed(url = process.env.DATABASE_URL) {
   try {
     // Wipe in dependency order (seed database only)
     await prisma.auditEvent.deleteMany();
+    await prisma.reminder.deleteMany();
     await prisma.careTaskEvent.deleteMany();
     await prisma.careTask.deleteMany();
     await prisma.healthMeasurement.deleteMany();
@@ -363,6 +365,9 @@ export async function seed(url = process.env.DATABASE_URL) {
         { userId: lakshmi.id, action: "CARE_ACCESS_GRANTED", entity: "ConsentRecord", channel: "UI", outcome: "SUCCESS", createdAt: new Date("2026-11-02T12:00:00+05:30") },
       ],
     });
+
+    // ASHA workspace (25 patients for Padma, visit history, a revoked-consent patient). Idempotent.
+    await seedAshaWorkspace(prisma);
 
     return { lakshmiId: lakshmi.id, raviId: ravi.id, lakshmiPatientId: L, raviPatientId: R, doctorId: doctor.id, ashaId: asha.id };
   } finally {

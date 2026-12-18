@@ -19,7 +19,16 @@ beforeAll(async () => {
 describe("consent-based care access", () => {
   it("doctor and ASHA see only patients who shared with them", async () => {
     expect((await listCarePatients(doctorId)).map((p) => p.patientId)).toEqual([lakshmi]);
-    expect((await listCarePatients(ashaId)).map((p) => p.patientId)).toEqual([lakshmi]);
+    // Padma: Lakshmi plus the 25-patient ASHA workspace, numbered in a stable order; never the revoked one.
+    const padmaList = await listCarePatients(ashaId);
+    expect(padmaList[0]).toMatchObject({ patientId: lakshmi, number: 1 });
+    expect(padmaList.map((p) => p.number)).toEqual(Array.from({ length: 26 }, (_, i) => i + 1));
+    expect(padmaList.map((p) => p.patientId)).not.toContain("ws-padma-pat-26");
+    expect(padmaList.map((p) => p.patientId)).not.toContain(ravi);
+    expect(await canViewPatient({ id: ashaId, role: "ASHA", profile: null }, "ws-padma-pat-26")).toBe(false);
+    // Search keeps the full-list number ("select patient 20" means the same patient when filtered)
+    const twenty = padmaList[19];
+    expect((await listCarePatients(ashaId, twenty.fullName)).map((p) => p.number)).toEqual([20]);
     expect(await canViewPatient({ id: doctorId, role: "DOCTOR", profile: null }, lakshmi)).toBe(true);
     expect(await canViewPatient({ id: doctorId, role: "DOCTOR", profile: null }, ravi)).toBe(false);
   });
