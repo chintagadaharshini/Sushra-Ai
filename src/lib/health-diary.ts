@@ -69,10 +69,25 @@ export function normalizeDiary(text: string): string {
     .trim();
 }
 
-const includesAny = (t: string, words: readonly string[]) =>
-  words.some((w) => (/^[\x00-\x7f]+$/.test(w) ? new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}([^a-z0-9]|$)`).test(t) : t.includes(w)));
+/**
+ * Earliest position of any term in already-normalised text, or -1. English terms match on word
+ * boundaries; Indic terms match as substrings (agglutinative suffixes). Shared by the visit parser.
+ */
+export function termIndex(t: string, words: readonly string[]): number {
+  let best = -1;
+  for (const w of words) {
+    let i: number;
+    if (/^[\x00-\x7f]+$/.test(w)) {
+      const m = new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}([^a-z0-9]|$)`).exec(t);
+      i = m ? m.index + m[1].length : -1;
+    } else i = t.indexOf(w);
+    if (i >= 0 && (best < 0 || i < best)) best = i;
+  }
+  return best;
+}
+const includesAny = (t: string, words: readonly string[]) => termIndex(t, words) >= 0;
 
-const WORDS = {
+export const DIARY_WORDS = {
   bp: ["blood pressure", "bp", "b p", "बीपी", "ब्लड प्रेशर", "रक्तचाप", "బీపీ", "బిపి", "రక్తపోటు", "బ్లడ్ ప్రెషర్"],
   glucose: ["sugar", "glucose", "blood sugar", "शुगर", "शक्कर", "ग्लूकोज", "ग्लूकोज़", "షుగర్", "చక్కెర", "గ్లూకోజ్"],
   weight: ["weight", "weigh", "वजन", "वज़न", "బరువు", "వెయిట్"],
@@ -91,28 +106,28 @@ const NUM = String.raw`(\d{1,3}(?:\.\d{1,2})?)`;
 /** Recognises a diary measurement. Returns null when the text is not about BP, glucose or weight. */
 export function parseMeasurement(raw: string): ParseResult | null {
   const t = normalizeDiary(raw);
-  const isBp = includesAny(t, WORDS.bp) || new RegExp(`\\b\\d{2,3}\\s*/\\s*\\d{2,3}\\b`).test(t) && !includesAny(t, [...WORDS.glucose, ...WORDS.weight]);
+  const isBp = includesAny(t, DIARY_WORDS.bp) || new RegExp(`\\b\\d{2,3}\\s*/\\s*\\d{2,3}\\b`).test(t) && !includesAny(t, [...DIARY_WORDS.glucose, ...DIARY_WORDS.weight]);
   if (isBp) {
-    const sep = WORDS.bpSep.map((s) => s.replace(/[/]/g, "\\/")).join("|");
+    const sep = DIARY_WORDS.bpSep.map((s) => s.replace(/[/]/g, "\\/")).join("|");
     const m = t.match(new RegExp(`(\\d{2,3})\\s*(?:${sep})\\s*(\\d{2,3})`));
     if (!m) return { ok: false, kind: "BLOOD_PRESSURE", reason: "missing-value" };
     const systolic = Number(m[1]), diastolic = Number(m[2]);
     if (!inRange(systolic, LIMITS.systolic) || !inRange(diastolic, LIMITS.diastolic) || systolic <= diastolic) return { ok: false, kind: "BLOOD_PRESSURE", reason: "implausible" };
     return { ok: true, measurement: { kind: "BLOOD_PRESSURE", systolic, diastolic, unit: "mmHg" } };
   }
-  if (includesAny(t, WORDS.glucose)) {
+  if (includesAny(t, DIARY_WORDS.glucose)) {
     const nums = [...t.matchAll(new RegExp(NUM, "g"))].map((x) => Number(x[1]));
     if (nums.length !== 1) return { ok: false, kind: "GLUCOSE", reason: "missing-value" }; // none, or ambiguous
-    const unit = includesAny(t, WORDS.mmol) ? "mmol/L" : "mg/dL";
+    const unit = includesAny(t, DIARY_WORDS.mmol) ? "mmol/L" : "mg/dL";
     if (!inRange(nums[0], LIMITS[unit])) return { ok: false, kind: "GLUCOSE", reason: "implausible" };
-    const context: GlucoseContext = includesAny(t, WORDS.fasting) ? "FASTING" : includesAny(t, WORDS.postMeal) ? "POST_MEAL" : "RANDOM";
-    const contextAssumed = context === "RANDOM" && !includesAny(t, WORDS.random);
+    const context: GlucoseContext = includesAny(t, DIARY_WORDS.fasting) ? "FASTING" : includesAny(t, DIARY_WORDS.postMeal) ? "POST_MEAL" : "RANDOM";
+    const contextAssumed = context === "RANDOM" && !includesAny(t, DIARY_WORDS.random);
     return { ok: true, measurement: { kind: "GLUCOSE", value: nums[0], unit, context }, contextAssumed };
   }
-  if (includesAny(t, WORDS.weight)) {
+  if (includesAny(t, DIARY_WORDS.weight)) {
     const nums = [...t.matchAll(new RegExp(NUM, "g"))].map((x) => Number(x[1]));
     if (nums.length !== 1) return { ok: false, kind: "WEIGHT", reason: "missing-value" };
-    const unit = includesAny(t, WORDS.lb) ? "lb" : "kg";
+    const unit = includesAny(t, DIARY_WORDS.lb) ? "lb" : "kg";
     if (!inRange(nums[0], LIMITS[unit])) return { ok: false, kind: "WEIGHT", reason: "implausible" };
     return { ok: true, measurement: { kind: "WEIGHT", value: nums[0], unit } };
   }
