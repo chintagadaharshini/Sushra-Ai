@@ -52,7 +52,9 @@ def test_every_tool_spec_is_handled():
             args = {"which": "latest"}
         if spec["name"] == "propose_form_change":
             args = {"field": "textScale", "value": "large"}
-        assert tool_to_action(spec["name"], args)["kind"] in ("intent", "reply", "diary")
+        if spec["name"] == "select_patient":
+            args = {"number": 1}
+        assert tool_to_action(spec["name"], args)["kind"] in ("intent", "reply", "diary", "visit", "reminder")
 
 
 def test_bridge_round_trip_and_timeout():
@@ -91,3 +93,65 @@ def test_log_health_entry_requires_words():
 def test_timeline_and_trends_pages():
     assert tool_to_action("go_to_page", {"page": "timeline"})["intent"]["type"] == "OPEN_TIMELINE"
     assert tool_to_action("go_to_page", {"page": "trends"})["intent"]["type"] == "OPEN_TRENDS"
+
+
+def test_health_worker_tools_are_registered():
+    names = {spec["name"] for spec in TOOL_SPECS}
+    assert {"add_visit", "set_reminder", "select_patient"} <= names
+
+
+def test_add_visit_passes_only_the_users_words():
+    a = tool_to_action("add_visit", {"user_words": "  add visit BP 130 over 85 weight 60 kg sugar 140 notes mild cough "})
+    assert a == {"kind": "visit", "text": "add visit BP 130 over 85 weight 60 kg sugar 140 notes mild cough"}
+    assert len(tool_to_action("add_visit", {"user_words": "x" * 500})["text"]) == 300
+    for bad in ({}, {"user_words": ""}, {"user_words": "   "}):
+        with pytest.raises(ActionError):
+            tool_to_action("add_visit", bad)
+
+
+def test_set_reminder_passes_only_the_users_words():
+    a = tool_to_action("set_reminder", {"user_words": "remind me tomorrow at 10 am to check her BP"})
+    assert a == {"kind": "reminder", "text": "remind me tomorrow at 10 am to check her BP"}
+    assert len(tool_to_action("set_reminder", {"user_words": "y" * 301})["text"]) == 300
+    for bad in ({}, {"user_words": ""}, {"user_words": "  "}):
+        with pytest.raises(ActionError):
+            tool_to_action("set_reminder", bad)
+
+
+def test_select_patient_by_number_or_name():
+    assert tool_to_action("select_patient", {"number": 20}) == {
+        "kind": "intent", "intent": {"type": "SELECT_PATIENT", "params": {"patientNumber": 20}}}
+    assert intent("select_patient", number="20")["params"] == {"patientNumber": 20}
+    assert intent("select_patient", number=1)["params"] == {"patientNumber": 1}
+    assert intent("select_patient", number=200)["params"] == {"patientNumber": 200}
+    assert tool_to_action("select_patient", {"name": "  Lakshmi Devi "}) == {
+        "kind": "intent", "intent": {"type": "SELECT_PATIENT", "params": {"patientQuery": "Lakshmi Devi"}}}
+
+
+def test_select_patient_rejects_bad_arguments():
+    bad_args = (
+        {},  # neither
+        {"number": 3, "name": "Lakshmi"},  # both
+        {"number": 0},
+        {"number": 201},
+        {"number": -1},
+        {"number": "twenty"},
+        {"number": "2.5"},
+        {"number": 2.5},
+        {"number": True},
+        {"name": "   "},
+        {"name": "a" * 61},
+    )
+    for bad in bad_args:
+        with pytest.raises(ActionError):
+            tool_to_action("select_patient", bad)
+
+
+def test_reply_to_app_prompt_accepts_options_up_to_nine():
+    for ans in ("yes", "no", "1", "5", "9"):
+        assert tool_to_action("reply_to_app_prompt", {"answer": ans}) == {"kind": "reply", "text": ans}
+    for bad in ("0", "10", "maybe"):
+        with pytest.raises(ActionError):
+            tool_to_action("reply_to_app_prompt", {"answer": bad})
+    spec = next(s for s in TOOL_SPECS if s["name"] == "reply_to_app_prompt")
+    assert spec["properties"]["answer"]["enum"] == ["yes", "no", "1", "2", "3", "4", "5", "6", "7", "8", "9"]

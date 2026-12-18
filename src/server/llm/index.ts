@@ -45,9 +45,10 @@ export function parseIntentJson(raw: string): Intent | null {
 }
 
 export async function llmProposeIntent(text: string, lang: Lang): Promise<Intent | null> {
-  const system = `You map a patient's spoken command (English, Hindi or Telugu) for a healthcare app to ONE JSON object.
+  const system = `You map a user's spoken command (English, Hindi or Telugu) for a healthcare app to ONE JSON object.
 Return ONLY JSON: {"type": <intent>, "params": {...}}.
-Allowed types: NAVIGATE_DASHBOARD, OPEN_HEALTH_RECORDS, OPEN_SPECIFIC_REPORT, EXPLAIN_REPORT, OPEN_PROFILE, UPDATE_FORM_FIELD, SEARCH_FACILITIES, OPEN_APPOINTMENTS, SHOW_HELP, SCROLL_PAGE, GO_BACK, CHANGE_LANGUAGE, CANCEL_ACTION, UNKNOWN.
+Allowed types: NAVIGATE_DASHBOARD, OPEN_HEALTH_RECORDS, OPEN_SPECIFIC_REPORT, EXPLAIN_REPORT, OPEN_PROFILE, UPDATE_FORM_FIELD, SEARCH_FACILITIES, OPEN_APPOINTMENTS, SHOW_HELP, SCROLL_PAGE, GO_BACK, CHANGE_LANGUAGE, CANCEL_ACTION, OPEN_PATIENTS, SELECT_PATIENT, ADD_VISIT, SET_REMINDER, UNKNOWN.
+For ADD_VISIT and SET_REMINDER return empty params (the app reads values from the user's own words). For SELECT_PATIENT use patientNumber (1-500) or patientQuery (the spoken name only).
 Allowed params: category (blood_test|diabetes|lipid|thyroid|consultation|prescription|chest_xray|bp_log), ordinal ("latest"|"oldest"|1-20), anaphora (bool), targetLang (en|hi|te), field (city|preferredLanguage|textScale|voiceResponses|department|preferredDate), value, city, facilityType (HOSPITAL|CLINIC|PHC|DIAGNOSTIC_LAB|PHARMACY), booking (bool), direction (up|down|top|bottom), openHelpPage (bool), reportsOnly (bool).
 Never output code. If unsure, return {"type":"UNKNOWN","params":{}}.`;
   const out = await callClaude(system, `Language: ${lang}\nCommand: ${text.slice(0, 300)}`, 200);

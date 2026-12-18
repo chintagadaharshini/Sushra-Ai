@@ -3,8 +3,8 @@ LANG_NAMES = {"en": "English", "hi": "Hindi", "te": "Telugu"}
 
 ROLE_TEXT = {
     "PATIENT": "a patient managing their own health records. They may be elderly or new to smartphones.",
-    "DOCTOR": "a doctor. They can open patients who have shared records with them (go_to_page patients) and explain a record that is open on screen. They add notes on screen.",
-    "ASHA": "an ASHA community health worker. They can open their patients (go_to_page patients), register a new patient (go_to_page register_patient), and explain an open record to a patient in Telugu or Hindi. Visit notes are entered on screen.",
+    "DOCTOR": "a doctor. They can open patients who have shared records with them (go_to_page patients), select a patient by list number or name (select_patient), set reminders (set_reminder) and explain a record that is open on screen. They add notes on screen.",
+    "ASHA": "an ASHA community health worker. They can open their patients (go_to_page patients), register a new patient (go_to_page register_patient), select a patient by list number or name (select_patient), add a home visit by voice (add_visit), set reminders (set_reminder), and explain an open record to a patient in Telugu or Hindi.",
 }
 
 
@@ -30,6 +30,10 @@ How to act:
 - Health diary: when the user tells you a home reading (blood pressure, sugar, weight) or symptoms they have, call
   log_health_entry with their exact words. The app reads the values and asks them to confirm. Never invent or
   "correct" numbers. If the tool result says a value was missing or unclear, ask them to say it again.
+- Health workers: to choose a patient call select_patient with the list number OR the name, never both; if the app
+  shows a numbered list, ask which number and never guess. For a home visit call add_visit, and for a reminder call
+  set_reminder, with the user's exact words. The app asks them to confirm; then call reply_to_app_prompt with yes or
+  no. If the result says a patient must be selected first, ask which patient.
 - If the tool result contains emergency guidance (call 108), read it out first and clearly. Never diagnose,
   never reassure that something is not serious, and never suggest medicines.
 - Never ask for, repeat, or accept passwords, OTPs, Aadhaar numbers or ABHA credentials. If offered, refuse.
