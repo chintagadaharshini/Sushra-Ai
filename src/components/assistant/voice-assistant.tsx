@@ -66,7 +66,7 @@ const UI: Record<string, Record<Lang, string>> = {
     hi: "Sarvam आवाज़ सेवा चालू हो रही है (कुछ देर निष्क्रिय रहने पर एक मिनट तक)…",
     te: "Sarvam వాయిస్ సేవ ప్రారంభమవుతోంది (కొంతసేపు ఖాళీగా ఉంటే ఒక నిమిషం వరకు)…",
   },
-  privacy: { en: "Mic is only on while the green indicator shows. Audio is not recorded or stored.", hi: "हरा संकेत दिखने पर ही माइक चालू है। आवाज़ रिकॉर्ड या सेव नहीं होती।", te: "ఆకుపచ్చ సూచిక కనిపించినప్పుడే మైక్ ఆన్. ఆడియో రికార్డ్ లేదా సేవ్ కాదు." },
+  privacy: { en: "Mic is only on while the blue indicator shows. Audio is not recorded or stored.", hi: "नीला संकेत दिखने पर ही माइक चालू है। आवाज़ रिकॉर्ड या सेव नहीं होती।", te: "నీలం రంగు సూచిక కనిపించినప్పుడే మైక్ ఆన్. ఆడియో రికార్డ్ లేదా సేవ్ కాదు." },
 };
 
 /** Plain-language explanation of a Studio connection failure (the raw reason is shown beside it). */
@@ -86,7 +86,7 @@ function Orb({ size = 44, active = false }: { size?: number; active?: boolean })
       style={{
         width: size,
         height: size,
-        background: "radial-gradient(circle at 32% 28%, #ecfdf7 0%, #6ee5bd 38%, #12b386 70%, #0a755b 100%)",
+        background: "radial-gradient(circle at 32% 28%, #eff6ff 0%, #93c5fd 38%, #3478ed 70%, #1246a8 100%)",
         boxShadow: "0 8px 22px -6px rgb(18 179 134 / .55), inset 0 -4px 10px rgb(10 76 62 / .35)",
       }}
     />
@@ -103,7 +103,7 @@ function VoicePills({ level, active }: { level: number; active: boolean }) {
       {heights.map((h, i) => (
         <motion.span
           key={i}
-          className="relative w-12 rounded-full bg-gradient-to-b from-brand-300 via-brand-400 to-brand-500 shadow-[0_0_30px_rgb(52_209_160/.55)]"
+          className="relative w-12 rounded-full bg-gradient-to-b from-brand-300 via-brand-400 to-brand-500 shadow-[0_0_30px_rgb(59_130_246/.55)]"
           animate={{ height: `${Math.max(28, Math.min(150, h * 150))}px` }}
           transition={{ type: "spring", stiffness: 260, damping: 18 }}
         />
@@ -265,7 +265,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
             aria-label="Open voice assistant"
             className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-full bg-ink py-2 pl-2 pr-5 text-white shadow-glow hover:bg-ink-soft sm:bottom-7 sm:right-7 cursor-pointer"
           >
-            <span className="grid size-14 place-items-center rounded-full bg-gradient-to-br from-brand-300 to-brand-600">
+            <span className="grid size-14 place-items-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800">
               <Mic className="size-7" aria-hidden />
             </span>
             <span className="hidden text-left sm:block">
