@@ -127,7 +127,12 @@ export function useStudioVoice(runAgentAction: (action: unknown) => Promise<Reco
               useAssistant.setState({ messages: st.messages.map((m) => (m.id === botMsg.current ? { ...m, text: `${m.text} ${text}` } : m)) });
             } else botMsg.current = st.addMessage({ role: "assistant", text, lang: st.lang });
           },
-          onServerMessage: async (data: { type?: string; id?: string; action?: unknown }) => {
+          onServerMessage: async (data: { type?: string; id?: string; action?: unknown; message?: string }) => {
+            if (data?.type === "sv-stt-notice" && typeof data.message === "string") {
+              S().setInterim("");
+              S().addMessage({ role: "assistant", text: data.message, lang: S().lang, tone: "warning" });
+              return;
+            }
             if (data?.type !== "sv-action" || !data.id) return;
             let result: Record<string, unknown>;
             try {
@@ -140,8 +145,20 @@ export function useStudioVoice(runAgentAction: (action: unknown) => Promise<Reco
           onError: (msg: { data?: unknown }) => {
             // Pipeline errors (e.g. Sarvam/Groq rejected a key) are reported here instead of failing silently.
             const d = (msg?.data ?? {}) as { message?: string; error?: string };
-            serverError = d.message ?? d.error ?? "voice service error";
-            S().addMessage({ role: "assistant", text: `Studio voice error: ${serverError}`, lang: S().lang, tone: "error" });
+            const code = d.message ?? d.error ?? "";
+            const st = S();
+            const unclear = code === "SUSHRA_STT_UNCLEAR";
+            const tooLong = code === "SUSHRA_STT_LONG";
+            const messages = {
+              en: { unclear: "I couldn't understand that. Speak clearly again or type your command.", long: "Recording too long. Speak in shorter sentences or type your command.", unavailable: "Studio voice is temporarily unavailable. Type your command or try again later." },
+              te: { unclear: "మీ మాట స్పష్టంగా వినిపించలేదు. మళ్లీ మాట్లాడండి లేదా టైప్ చేయండి.", long: "రికార్డింగ్ చాలా పొడవుగా ఉంది. చిన్న వాక్యాలుగా మాట్లాడండి లేదా టైప్ చేయండి.", unavailable: "వాయిస్ సేవ అందుబాటులో లేదు. టైప్ చేయండి లేదా తర్వాత ప్రయత్నించండి." },
+              hi: { unclear: "आपकी बात स्पष्ट नहीं सुनाई दी। फिर बोलें या टाइप करें।", long: "रिकॉर्डिंग बहुत लंबी थी। छोटा वाक्य बोलें या टाइप करें।", unavailable: "वॉइस सेवा उपलब्ध नहीं है। टाइप करें या बाद में प्रयास करें।" },
+            }[st.lang];
+            // Never display provider response bodies, connection URLs or signed tokens.
+            const notice = unclear ? messages.unclear : tooLong ? messages.long : messages.unavailable;
+            if (!unclear && !tooLong) serverError = notice;
+            st.setInterim("");
+            st.addMessage({ role: "assistant", text: notice, lang: st.lang, tone: unclear || tooLong ? "warning" : "error" });
           },
           onDisconnected: () => {
             client.current = null;
@@ -162,10 +179,10 @@ export function useStudioVoice(runAgentAction: (action: unknown) => Promise<Reco
         /* already closed */
       }
       client.current = null;
-      const msg = (e as Error)?.message ?? "connection failed";
-      setReason(msg);
+      const waking = (e as Error)?.message === "waking";
+      setReason(waking ? "waking" : "Voice connection failed. Type your command or retry.");
       setState("error");
-      if (msg === "waking") void check();
+      if (waking) void check();
     }
   }, [check]);
 

@@ -16,6 +16,7 @@ from loguru import logger
 from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
 from pipecat.adapters.llm.schemas.tools_schema import ToolsSchema
 from pipecat.audio.vad.silero import SileroVADAnalyzer
+from pipecat.audio.vad.vad_analyzer import VADParams
 from pipecat.frames.frames import TTSSpeakFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
@@ -23,9 +24,7 @@ from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.aggregators.llm_response_universal import LLMContextAggregatorPair, LLMUserAggregatorParams
 from pipecat.services.groq.llm import GroqLLMService
 from pipecat.services.llm_service import FunctionCallParams
-from pipecat.services.sarvam.stt import SarvamSTTService
 from pipecat.services.sarvam.tts import SarvamTTSService
-from pipecat.transcriptions.language import Language
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.turns.user_mute.always_user_mute_strategy import AlwaysUserMuteStrategy
 from pipecat.turns.user_mute.function_call_user_mute_strategy import FunctionCallUserMuteStrategy
@@ -36,17 +35,7 @@ from actions import TOOL_SPECS, ActionBridge, ActionError, tool_to_action
 from prompts import GREETING, system_prompt
 from transports import IN_RATE, OUT_RATE
 
-LANGUAGE = {"en": Language.EN_IN, "hi": Language.HI_IN, "te": Language.TE_IN}
-
-# Recognition hints (Saaras v4): app vocabulary in Telugu, Hindi and English, so short
-# commands spoken by elderly users are not mis-heard as unrelated words.
-KEYTERMS = [
-    "హెల్త్ రికార్డ్స్", "రిపోర్ట్", "బ్లడ్ టెస్ట్", "వివరించు", "చూపించు", "తెరువు", "ఆసుపత్రి", "అపాయింట్‌మెంట్", "ప్రొఫైల్", "నగరం",
-    "విశాఖపట్నం", "హైదరాబాద్", "విజయవాడ", "షుగర్", "కొలెస్ట్రాల్", "థైరాయిడ్", "అవును", "వద్దు",
-    "हेल्थ रिकॉर्ड", "रिपोर्ट", "ब्लड टेस्ट", "समझाओ", "दिखाओ", "अस्पताल", "अपॉइंटमेंट", "शहर", "हाँ", "नहीं",
-    "health records", "blood test", "report", "explain", "hospital", "appointment", "profile", "Visakhapatnam", "Hyderabad",
-    "cholesterol", "thyroid", "prescription", "patients", "ASHA", "Sushra", "సుశ్రా", "सुश्रा",
-]
+from saaras_stt import LANGUAGE, RETRY_TEXT, SaarasTurnSTT, guard_tool_arguments
 
 
 def mute_strategies():
@@ -75,11 +64,7 @@ async def run_bot(transport: BaseTransport, request_data: dict[str, Any] | None)
     logger.info(f"Starting voice session (lang={lang}, transport={type(transport).__name__})")  # never log transcripts or health data
 
     stt_model = os.getenv("STT_MODEL", "saaras:v4")
-    stt = SarvamSTTService(
-        api_key=os.environ["SARVAM_API_KEY"],
-        settings=SarvamSTTService.Settings(model=stt_model, language=LANGUAGE[lang]),
-        keyterms=KEYTERMS if stt_model == "saaras:v4" else None,
-    )
+    stt = SaarasTurnSTT(api_key=os.environ["SARVAM_API_KEY"], lang=lang, model=stt_model)
     tts = SarvamTTSService(
         api_key=os.environ["SARVAM_API_KEY"],
         settings=SarvamTTSService.Settings(model=os.getenv("TTS_MODEL", "bulbul:v3"), language=LANGUAGE[lang], voice=os.getenv("TTS_VOICE", "priya"), pace=0.95),
@@ -94,7 +79,12 @@ async def run_bot(transport: BaseTransport, request_data: dict[str, Any] | None)
 
     context = LLMContext(tools=build_tools())
     user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
-        context, user_params=LLMUserAggregatorParams(vad_analyzer=SileroVADAnalyzer(), user_mute_strategies=mute_strategies())
+        context, user_params=LLMUserAggregatorParams(
+            # Give natural pauses room before uploading one short command.
+            vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.65)),
+            user_mute_strategies=mute_strategies(),
+            user_turn_stop_timeout=18.0, user_idle_timeout=15.0, empty_user_turn=None,
+        )
     )
 
     pipeline = Pipeline([transport.input(), stt, user_aggregator, llm, tts, transport.output(), assistant_aggregator])
@@ -105,15 +95,32 @@ async def run_bot(transport: BaseTransport, request_data: dict[str, Any] | None)
 
     async def handle_tool(params: FunctionCallParams) -> None:
         try:
-            action = tool_to_action(params.function_name, dict(params.arguments or {}))
-        except ActionError as e:
-            await params.result_callback({"ok": False, "error": f"Invalid request: {e}"})
+            args = guard_tool_arguments(params.function_name, dict(params.arguments or {}), params.context.get_messages())
+            action = tool_to_action(params.function_name, args)
+        except (ActionError, ValueError, TypeError):
+            await params.result_callback({"ok": False, "error": "Invalid or ambiguous request. Ask the user to repeat or use the on-screen controls."})
             return
         result = await bridge.request(action)
         await params.result_callback(result)
 
     for spec in TOOL_SPECS:
         llm.register_function(spec["name"], handle_tool)
+
+    # No speech at all: one reminder per idle period, without asking the LLM
+    # to infer a command from an empty or previous utterance.
+    idle_notified = False
+
+    @user_aggregator.event_handler("on_user_turn_idle")
+    async def on_idle(_aggregator):
+        nonlocal idle_notified
+        if not idle_notified:
+            idle_notified = True
+            await rtvi.send_server_message({"type": "sv-stt-notice", "message": RETRY_TEXT[lang]})
+
+    @user_aggregator.event_handler("on_user_turn_started")
+    async def on_turn_started(_aggregator, _strategy):
+        nonlocal idle_notified
+        idle_notified = False
 
     @rtvi.event_handler("on_client_message")
     async def on_client_message(_rtvi, msg):

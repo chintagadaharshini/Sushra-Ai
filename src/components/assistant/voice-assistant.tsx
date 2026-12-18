@@ -66,7 +66,7 @@ const UI: Record<string, Record<Lang, string>> = {
     hi: "Sarvam आवाज़ सेवा चालू हो रही है (कुछ देर निष्क्रिय रहने पर एक मिनट तक)…",
     te: "Sarvam వాయిస్ సేవ ప్రారంభమవుతోంది (కొంతసేపు ఖాళీగా ఉంటే ఒక నిమిషం వరకు)…",
   },
-  privacy: { en: "Mic is only on while the green indicator shows. Audio is not recorded or stored.", hi: "हरा संकेत दिखने पर ही माइक चालू है। आवाज़ रिकॉर्ड या सेव नहीं होती।", te: "ఆకుపచ్చ సూచిక కనిపించినప్పుడే మైక్ ఆన్. ఆడియో రికార్డ్ లేదా సేవ్ కాదు." },
+  privacy: { en: "Mic is only on while the green indicator shows. Online voice uses external speech and AI providers. Sushra does not save audio recordings.", hi: "हरा संकेत दिखने पर ही माइक चालू है। ऑनलाइन वॉइस बाहरी स्पीच और AI सेवाओं का उपयोग करती है। Sushra ऑडियो रिकॉर्डिंग सेव नहीं करता।", te: "ఆకుపచ్చ సూచిక కనిపించినప్పుడే మైక్ ఆన్. ఆన్‌లైన్ వాయిస్ బాహ్య స్పీచ్, AI సేవలను ఉపయోగిస్తుంది. Sushra ఆడియో రికార్డింగ్‌లను సేవ్ చేయదు." },
 };
 
 /** Plain-language explanation of a Studio connection failure (the raw reason is shown beside it). */

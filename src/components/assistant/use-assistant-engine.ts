@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAssistant, type DiaryEntry } from "@/lib/voice/store";
 import { executeIntent, handleUtterance, type ExecDeps, type TurnResult } from "@/lib/voice/executor";
+import { requiresManualDiaryConfirmation, diaryConfirmationNotice } from "@/lib/voice/studio-confirmation";
 import { formRegistry } from "@/lib/voice/form-bridge";
 import { WebSpeechRecognizer, SPEECH_ERROR_TEXT, type SpeechErrorCode } from "@/lib/voice/speech";
 import { checkCloudTts, speaker } from "@/lib/voice/tts";
@@ -166,6 +167,12 @@ export function useAssistantEngine() {
       const a = action as { kind?: string; text?: unknown; intent?: unknown };
       let result: TurnResult;
       if (a?.kind === "reply" && typeof a.text === "string" && /^(yes|no|[1-5])$/.test(a.text)) {
+        // A misheard spoken "yes" must not commit a medical entry.
+        // The existing confirmation card and typed input use process(), not this bridge.
+        if (requiresManualDiaryConfirmation(s.ctx.pending, a.text)) {
+          const notice = diaryConfirmationNotice(s.lang);
+          return { ok: false, error: notice, say: notice, language: s.lang, awaiting: "on-screen confirmation" };
+        }
         result = await handleUtterance(a.text, deps);
       } else if (a?.kind === "diary" && typeof a.text === "string" && a.text.trim()) {
         // Studio voice: the agent passes the user's own words; values are parsed here, deterministically.
@@ -177,6 +184,10 @@ export function useAssistantEngine() {
       } else {
         return { ok: false, error: "Rejected: unknown action" };
       }
+      const manualDiary = result.pending?.kind === "confirm" && !!result.pending.diary;
+      if (manualDiary) {
+        result = { ...result, say: `${result.say} ${diaryConfirmationNotice(result.sayLang)}` };
+      }
       // Show cards (confirmation / choices / explanation) in the panel; the agent speaks.
       if (result.pending || result.explanation || result.tone === "error" || result.tone === "warning") {
         s.addMessage({ role: "assistant", text: result.say, lang: result.sayLang, tone: result.tone, explanation: result.explanation, pending: result.pending });
@@ -187,7 +198,7 @@ export function useAssistantEngine() {
         ok: result.tone !== "error",
         say: result.say,
         language: result.sayLang,
-        awaiting: result.pending ? (result.pending.kind === "confirm" ? "user confirmation (yes/no)" : `user choice among ${result.pending.options.length} options`) : null,
+        awaiting: manualDiary ? "on-screen confirmation" : result.pending ? (result.pending.kind === "confirm" ? "user confirmation (yes/no)" : `user choice among ${result.pending.options.length} options`) : null,
         explanation: result.explanation ? `${result.explanation.summary} ${result.explanation.caution}` : undefined,
       };
     },

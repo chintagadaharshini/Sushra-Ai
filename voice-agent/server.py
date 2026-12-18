@@ -8,7 +8,7 @@ Two ways to reach the same pipeline (Sarvam Saaras STT -> Groq LLM -> Sarvam Bul
 * ``/api/offer`` (SmallWebRTC): for local/self-hosted setups where UDP is reachable.
 
 Every other call must carry the shared secret header. Run:
-    uvicorn server:app --host 0.0.0.0 --port 7860
+    uvicorn server:app --host 0.0.0.0 --port 7860 --no-access-log
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
+import sys
 import os
 import time
 
@@ -35,6 +37,16 @@ from pipecat.transports.smallwebrtc.request_handler import (
 from transports import webrtc_transport, websocket_transport
 
 load_dotenv(override=False)  # real environment variables (e.g. Render) win over a local .env
+
+# Do not enable library DEBUG/exception-body logging in this medical demo.
+# Upstream messages can include transcripts, tool arguments, and API details.
+logger.remove()
+logger.add(sys.stderr, level="INFO", backtrace=False, diagnose=False,
+           filter=lambda record: record["name"] in {"__main__", "server", "bot", "saaras_stt"})
+
+class _NoSessionToken(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "token=" not in record.getMessage()
 
 app = FastAPI(title="Sushra AI voice agent", docs_url=None, redoc_url=None)
 handler = SmallWebRTCRequestHandler()
@@ -85,6 +97,9 @@ def _configured() -> dict[str, bool]:
 async def _warm_up() -> None:
     """Import the bot (Pipecat, Sarvam, Silero) once at startup so the first call
     doesn't stall while heavy modules load."""
+    # Uvicorn may report WebSocket query strings on either logger.
+    logging.getLogger("uvicorn.access").disabled = True
+    logging.getLogger("uvicorn.error").addFilter(_NoSessionToken())
     if not LOOPBACK:
         import bot  # noqa: F401
     logger.info(f"Voice agent ready (keys configured: {_configured()}, secret set: {bool(_secret())})")
@@ -153,13 +168,12 @@ async def tts(request: Request, x_sv_secret: str | None = Header(default=None)):
                     headers={"api-subscription-key": os.environ["SARVAM_API_KEY"], "Content-Type": "application/json"},
                 ) as r:
                     if r.status != 200:
-                        detail = (await r.text())[:300]
-                        logger.warning(f"Sarvam TTS HTTP {r.status}: {detail}")
-                        raise HTTPException(status_code=502, detail=f"Sarvam TTS returned HTTP {r.status}: {detail}")
+                        logger.warning("Sarvam TTS HTTP {}", r.status)
+                        raise HTTPException(status_code=502, detail="Sarvam TTS unavailable")
                     data = await r.json()
                     audios.extend(data.get("audios") or [])
-            except aiohttp.ClientError as e:
-                logger.warning(f"Sarvam TTS unreachable: {e}")
+            except (aiohttp.ClientError, TimeoutError) as e:
+                logger.warning("Sarvam TTS unreachable")
                 raise HTTPException(status_code=502, detail="Sarvam TTS unreachable") from e
     if not audios:
         raise HTTPException(status_code=502, detail="Sarvam TTS returned no audio")
@@ -190,8 +204,8 @@ async def ws(websocket: WebSocket):
     m = _bot_module()
     try:
         await m.run_bot(websocket_transport(websocket), request_data)
-    except Exception:  # keep the server alive; the client sees the socket close
-        logger.exception("Voice session failed")
+    except Exception as exc:  # never log raw exceptions, request values or stack locals
+        logger.warning("Voice session failed: {}", type(exc).__name__)
 
 
 @app.post("/api/offer")
@@ -228,4 +242,4 @@ async def ice(request: Request, x_sv_secret: str | None = Header(default=None)):
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "7860")))
+    uvicorn.run(app, host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "7860")), access_log=False)
