@@ -6,7 +6,19 @@ import type { Explanation } from "../explain";
 import { intentSchema, parseChoice, parseConfirmation, recognize, type FormField, type Intent, type RecordCategory } from "./intents";
 import { CATEGORY_LABELS, DIR_WORDS, EDGE_WORDS, FIELD_LABELS, VALUE_LABELS, pageHelp, t } from "./responses";
 import type { FormBridge, FormId } from "./form-bridge";
-import type { ChoiceOption, ConversationContext, Pending, PendingChoice, PendingConfirm } from "./store";
+import type { ActivePatient, ChoiceOption, ConversationContext, DiaryEntry, Pending, PendingChoice, PendingConfirm, PendingReminder, PendingVisit } from "./store";
+import { formatMeasurement, measurementKindLabel, measurementWarning, parseMeasurement, parseSymptoms, symptomLabel } from "../health-diary";
+import { mergeVisit, parseVisit, visitBody, visitIsEmpty, visitLines } from "./visit";
+import { matchPatients } from "./names";
+import { formatReminderWhen, istInstant, parseReminderText } from "../reminders";
+
+/** A patient on the care-team member's list, numbered as on screen. */
+export interface CarePatientRef {
+  patientId: string;
+  fullName: string;
+  number: number;
+  city?: string | null;
+}
 
 export interface ExecDeps {
   lang: Lang;
@@ -26,6 +38,16 @@ export interface ExecDeps {
     listRecords(): Promise<RecordSummaryDTO[]>;
     explain(recordId: string, lang: Lang): Promise<Explanation>;
     audit(action: string, outcome: "SUCCESS" | "DENIED" | "FAILED", entityId?: string): void;
+    /** Saves a confirmed health-diary entry (patient-reported); resolves with the stored id. */
+    saveDiary?(entry: DiaryEntry): Promise<{ id: string }>;
+    /** Care team: the numbered patient list (same order as the patients page). */
+    listPatients?(): Promise<CarePatientRef[]>;
+    /** ASHA: saves a confirmed home visit through the existing visit API; resolves with the record id. */
+    saveVisit?(patientId: string, body: Record<string, unknown>): Promise<{ id: string }>;
+    /** Saves a confirmed reminder; resolves with its id. */
+    saveReminder?(r: { title: string; dueAt: string; patientId?: string }): Promise<{ id: string }>;
+    /** Reads a saved item back to prove it was stored (record or reminder). */
+    verifySaved?(kind: "record" | "reminder", id: string): Promise<boolean>;
     /** Optional LLM fallback: proposes an intent for utterances the deterministic router can't map. */
     interpret?(text: string, lang: Lang): Promise<Intent | null>;
   };
@@ -81,8 +103,10 @@ export async function handleUtterance(text: string, deps: ExecDeps): Promise<Tur
   if (pending?.kind === "confirm") {
     const c = parseConfirmation(trimmed);
     if (c === "yes") {
-      deps.setCtx({ pending: undefined });
-      return applyConfirmedField(pending, deps);
+      deps.setCtx({ pending: undefined }); // cleared before saving: a second "yes" can never save twice
+      if (pending.visit) return saveVisit(pending.visit, deps);
+      if (pending.reminder) return saveReminder(pending.reminder, deps);
+      return pending.diary ? saveDiaryEntry(pending.diary, deps) : applyConfirmedField(pending, deps);
     }
     if (c === "no" || recognize(trimmed).type === "CANCEL_ACTION") {
       deps.setCtx({ pending: undefined });
@@ -109,6 +133,8 @@ export async function handleUtterance(text: string, deps: ExecDeps): Promise<Tur
     hasVisibleRecords: path === "/records" && deps.ctx.visibleRecordIds.length > 0,
     hasSelectedRecord: Boolean(deps.ctx.selectedRecordId || recordIdFromPath(path)),
     activeForm: activeForm(deps),
+    role: roleOf(deps),
+    draft: deps.ctx.visitDraft ? "visit" : deps.ctx.reminderDraft ? "reminder" : undefined,
   });
 
   if (intent.type === "UNKNOWN" && deps.api.interpret) {
@@ -116,7 +142,13 @@ export async function handleUtterance(text: string, deps: ExecDeps): Promise<Tur
     // (confirmations, whitelists and verification still apply).
     const proposed = await deps.api.interpret(trimmed, lang).catch(() => null);
     const valid = proposed ? intentSchema.safeParse(proposed) : null;
-    if (valid?.success && valid.data.type !== "BLOCKED_SENSITIVE") intent = valid.data;
+    // Health values may only come from the deterministic parser over the person's own words.
+    if (valid?.success && valid.data.type !== "BLOCKED_SENSITIVE" && valid.data.type !== "LOG_HEALTH_ENTRY") {
+      intent = valid.data;
+      // Visit values and reminder times are parsed from the person's own words, never from the model.
+      if (intent.type === "ADD_VISIT") intent = { type: "ADD_VISIT", params: { visitText: trimmed.slice(0, 300) } };
+      if (intent.type === "SET_REMINDER") intent = { type: "SET_REMINDER", params: { reminderText: trimmed.slice(0, 300) } };
+    }
   }
 
   if (droppedPending) {
@@ -126,6 +158,11 @@ export async function handleUtterance(text: string, deps: ExecDeps): Promise<Tur
       return ok(msg, lang, { tone: "warning", pending });
     }
     deps.setCtx({ pending: undefined });
+    // A correction while a visit waits for confirmation ("weight 61") updates that draft, still unsaved.
+    if (pending?.kind === "confirm" && pending.visit && intent.type === "ADD_VISIT") {
+      deps.setCtx({ visitDraft: pending.visit });
+      return executeIntent(intent, deps);
+    }
   }
 
   const result = await executeIntent(intent, deps);
@@ -144,7 +181,7 @@ export async function executeIntent(intent: Intent, deps: ExecDeps): Promise<Tur
   if (role !== "PATIENT") {
     const care = await executeCareIntent(intent, deps);
     if (care) return care;
-  } else if (intent.type === "OPEN_PATIENTS") {
+  } else if (intent.type === "OPEN_PATIENTS" || intent.type === "SELECT_PATIENT" || intent.type === "ADD_VISIT") {
     return ok(t(lang, "notForPatients"), lang, { ...base, tone: "warning" });
   }
 
@@ -154,12 +191,24 @@ export async function executeIntent(intent: Intent, deps: ExecDeps): Promise<Tur
       return ok(t(lang, "blockedSensitive"), lang, { ...base, tone: "warning" });
 
     case "CANCEL_ACTION":
-      if (deps.ctx.pending) {
-        deps.setCtx({ pending: undefined });
+      if (deps.ctx.pending || deps.ctx.visitDraft || deps.ctx.reminderDraft) {
+        deps.setCtx({ pending: undefined, visitDraft: undefined, reminderDraft: undefined });
         return ok(t(lang, "cancelled"), lang, base);
       }
       return ok(t(lang, "nothingToCancel"), lang, base);
 
+    case "LOG_HEALTH_ENTRY":
+      if (role !== "PATIENT") return ok(t(lang, "diaryPatientsOnly"), lang, { ...base, tone: "warning" });
+      return proposeDiaryEntry(p.diaryText ?? "", deps);
+    case "OPEN_TIMELINE":
+      if (role !== "PATIENT") return ok(t(lang, "careOpenRecordFirst"), lang, { ...base, tone: "warning" });
+      return (await go(deps, "/timeline")) ? ok(t(lang, "openingTimeline"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+    case "OPEN_CARE_PLAN":
+      if (role !== "PATIENT") return (await go(deps, "/dashboard")) ? ok(t(lang, "careTasksOnDashboard"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+      return (await go(deps, "/care-plan")) ? ok(t(lang, "openingCarePlan"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+    case "OPEN_TRENDS":
+      if (role !== "PATIENT") return ok(t(lang, "careOpenRecordFirst"), lang, { ...base, tone: "warning" });
+      return (await go(deps, "/trends")) ? ok(t(lang, "openingTrends"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
     case "NAVIGATE_DASHBOARD":
       return (await go(deps, "/dashboard")) ? ok(t(lang, "openingDashboard"), lang, base) : ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
 
@@ -231,6 +280,9 @@ export async function executeIntent(intent: Intent, deps: ExecDeps): Promise<Tur
     case "UPDATE_FORM_FIELD":
       return proposeFieldChange(intent, deps);
 
+    case "SET_REMINDER":
+      return proposeReminder(p.reminderText ?? "", deps);
+
     case "OPEN_SPECIFIC_REPORT":
     case "EXPLAIN_REPORT":
       return handleRecordIntent(intent, deps);
@@ -279,6 +331,11 @@ async function executeCareIntent(intent: Intent, deps: ExecDeps): Promise<TurnRe
     }
     case "OPEN_APPOINTMENTS":
       return ok(t(lang, "careNotAvailable"), lang, { ...base, tone: "warning" });
+    case "SELECT_PATIENT":
+      return selectPatient(p, deps);
+    case "ADD_VISIT":
+      if (role !== "ASHA") return ok(t(lang, "visitAshaOnly"), lang, { ...base, tone: "warning" });
+      return proposeVisit(p.visitText ?? "", deps);
     case "UPDATE_FORM_FIELD":
       if (p.field === "department" || p.field === "preferredDate") return ok(t(lang, "careNotAvailable"), lang, { ...base, tone: "warning" });
       return null;
@@ -373,6 +430,7 @@ async function handleRecordIntent(intent: Intent, deps: ExecDeps): Promise<TurnR
 
 async function resolveChoice(pending: PendingChoice, idx: number, deps: ExecDeps): Promise<TurnResult> {
   const opt = pending.options[idx];
+  if (pending.purpose === "patient") return activatePatientById(opt.id, deps);
   if (pending.purpose === "explain") return explainRecordFlow(opt.id, pending.explainLang ?? deps.lang, deps);
   return openRecord(opt.id, undefined, deps);
 }
@@ -472,29 +530,266 @@ function proposeFieldChange(intent: Intent, deps: ExecDeps): TurnResult {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Health diary: parse → (emergency guidance) → confirm → save → verify
+// ---------------------------------------------------------------------------
+export function proposeDiaryEntry(text: string, deps: ExecDeps): TurnResult {
+  const lang = deps.lang;
+  const base = { intent: "LOG_HEALTH_ENTRY" } as const;
+  const sym = parseSymptoms(text);
+  // Warning signs first: guidance is given before (and regardless of) saving anything.
+  const emergency = sym.redFlag ? `${t(lang, "emergency")} ` : "";
+  const m = parseMeasurement(text);
+  if (m && !m.ok) {
+    const kind = measurementKindLabel(m.kind, lang);
+    return ok(emergency + t(lang, m.reason === "implausible" ? "diaryImplausible" : "diaryNeedValue", { kind }), lang, { ...base, tone: "warning" });
+  }
+  let entry: DiaryEntry;
+  let say: string;
+  if (m?.ok) {
+    entry = { type: "measurement", measurement: m.measurement };
+    const value = formatMeasurement(m.measurement, lang);
+    say = `${m.contextAssumed ? `${t(lang, "contextAssumed")} ` : ""}${t(lang, "confirmMeasurement", { value })}`;
+    if (measurementWarning(m.measurement)) say = `${t(lang, "readingWarning")} ${say}`;
+  } else if (sym.codes.length > 0) {
+    entry = { type: "symptom", codes: sym.codes, description: text.trim().slice(0, 300) };
+    say = t(lang, "confirmSymptom", { value: sym.codes.map((c) => symptomLabel(c, lang)).join(", ") });
+  } else {
+    return ok(emergency + t(lang, "diaryNothingFound"), lang, { ...base, tone: "warning" });
+  }
+  const pending: PendingConfirm = {
+    kind: "confirm",
+    diary: entry,
+    displayField: entry.type === "measurement" ? measurementKindLabel(entry.measurement.kind, lang) : t(lang, "symptomsLabel"),
+    displayValue: entry.type === "measurement" ? formatMeasurement(entry.measurement, lang) : entry.codes.map((c) => symptomLabel(c, lang)).join(", "),
+  };
+  deps.setCtx({ pending });
+  return ok(`${emergency}${say} ${t(lang, "sayYesNo")}`, lang, { ...base, tone: sym.redFlag ? "warning" : "normal", pending });
+}
+
+async function saveDiaryEntry(entry: DiaryEntry, deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  if (!deps.api.saveDiary) return ok(t(lang, "diarySaveFailed"), lang, { intent: "LOG_HEALTH_ENTRY", tone: "error" });
+  try {
+    const saved = await deps.api.saveDiary(entry);
+    if (!saved?.id) throw new Error("not saved");
+    deps.api.audit("VOICE_DIARY_ENTRY", "SUCCESS", saved.id);
+    return ok(t(lang, "diarySaved"), lang, { intent: "LOG_HEALTH_ENTRY", tone: "success" });
+  } catch {
+    deps.api.audit("VOICE_DIARY_ENTRY", "FAILED");
+    return ok(t(lang, "diarySaveFailed"), lang, { intent: "LOG_HEALTH_ENTRY", tone: "error" });
+  }
+}
+
 export async function applyConfirmedField(pending: PendingConfirm, deps: ExecDeps): Promise<TurnResult> {
   const lang = deps.lang;
+  if (!pending.formId || !pending.field || pending.value === undefined) return ok(t(lang, "updateFailed"), lang, { intent: "UPDATE_FORM_FIELD", tone: "error" });
+  const formId = pending.formId, field = pending.field, value = pending.value;
   const vars = { field: pending.displayField, value: pending.displayValue };
-  if (pending.formId === "preferences" && !deps.pathname().startsWith("/profile")) {
+  if (formId === "preferences" && !deps.pathname().startsWith("/profile")) {
     deps.navigate("/profile");
   }
-  const ready = await deps.waitFor(() => Boolean(deps.forms.get(pending.formId)), 6000);
-  const form = deps.forms.get(pending.formId);
+  const ready = await deps.waitFor(() => Boolean(deps.forms.get(formId)), 6000);
+  const form = deps.forms.get(formId);
   if (!ready || !form) return ok(t(lang, "navFailed"), lang, { intent: "UPDATE_FORM_FIELD", tone: "error" });
 
-  form.setField(pending.field, pending.value);
+  form.setField(field, value);
   if (!form.save) {
     // Human must review and submit (e.g. appointment requests)
     deps.api.audit("VOICE_FORM_FILL", "SUCCESS");
     return ok(t(lang, "fieldFilled", vars), lang, { intent: "UPDATE_FORM_FIELD", tone: "success" });
   }
   try {
-    const saved = await form.save(pending.field, pending.value);
-    if (saved !== pending.value) throw new Error("verification mismatch");
+    const saved = await form.save(field, value);
+    if (saved !== value) throw new Error("verification mismatch");
     deps.api.audit("VOICE_PREFERENCE_UPDATE", "SUCCESS");
     return ok(t(lang, "fieldSaved", vars), lang, { intent: "UPDATE_FORM_FIELD", tone: "success" });
   } catch {
     deps.api.audit("VOICE_PREFERENCE_UPDATE", "FAILED");
     return ok(t(lang, "updateFailed"), lang, { intent: "UPDATE_FORM_FIELD", tone: "error" });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Care team: active patient → visit draft → confirm → save → verify
+// ---------------------------------------------------------------------------
+const patientIdFromPath = (p: string) => p.match(/^\/patients\/([^/?#]+)/)?.[1]?.replace(/^register$/, "") || undefined;
+
+/** The patient being worked on: the open patient page wins, else the one chosen by voice. */
+async function currentPatient(deps: ExecDeps): Promise<ActivePatient | undefined> {
+  const fromPath = patientIdFromPath(deps.pathname());
+  const active = deps.ctx.activePatient;
+  if (!fromPath) return active;
+  if (active?.id === fromPath) return active;
+  const p = (await deps.api.listPatients?.().catch(() => []))?.find((x) => x.patientId === fromPath);
+  return p ? { id: p.patientId, name: p.fullName, number: p.number } : undefined;
+}
+
+function setActivePatient(p: ActivePatient, deps: ExecDeps) {
+  const c = deps.ctx;
+  const changed = c.activePatient?.id !== p.id;
+  deps.setCtx({
+    activePatient: p,
+    // Drafts are bound to one patient: switching patients drops them.
+    ...(c.visitDraft && c.visitDraft.patientId !== p.id ? { visitDraft: undefined } : {}),
+    ...(c.reminderDraft?.patientId && c.reminderDraft.patientId !== p.id ? { reminderDraft: undefined } : {}),
+    ...(changed && c.pending?.kind === "confirm" && (c.pending.visit || c.pending.reminder?.patientId) ? { pending: undefined } : {}),
+  });
+}
+
+async function activatePatient(p: CarePatientRef, deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  setActivePatient({ id: p.patientId, name: p.fullName, number: p.number }, deps);
+  deps.api.audit("VOICE_SELECT_PATIENT", "SUCCESS", p.patientId);
+  if (!(await go(deps, `/patients/${p.patientId}`))) return ok(t(lang, "navFailed"), lang, { intent: "SELECT_PATIENT", tone: "error" });
+  return ok(t(lang, "patientSelected", { name: p.fullName, n: p.number }), lang, { intent: "SELECT_PATIENT", tone: "success" });
+}
+
+async function activatePatientById(id: string, deps: ExecDeps): Promise<TurnResult> {
+  const p = (await deps.api.listPatients?.().catch(() => undefined))?.find((x) => x.patientId === id);
+  return p ? activatePatient(p, deps) : ok(t(deps.lang, "networkError"), deps.lang, { intent: "SELECT_PATIENT", tone: "error" });
+}
+
+/** By list number, or by name. A name must match exactly one patient: otherwise ask, never guess. */
+async function selectPatient(p: Intent["params"], deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  const base = { intent: "SELECT_PATIENT" } as const;
+  let list: CarePatientRef[];
+  try {
+    list = (await deps.api.listPatients?.()) ?? [];
+  } catch (e) {
+    return ok(t(lang, (e as Error).message === "UNAUTHENTICATED" ? "sessionExpired" : "networkError"), lang, { ...base, tone: "error" });
+  }
+  if (typeof p.patientNumber === "number") {
+    const hit = list.find((x) => x.number === p.patientNumber);
+    return hit ? activatePatient(hit, deps) : ok(t(lang, "patientNumberNotFound", { n: p.patientNumber, total: list.length }), lang, { ...base, tone: "warning" });
+  }
+  const q = p.patientQuery?.trim() ?? "";
+  const matches = q ? matchPatients(q, list) : [];
+  if (matches.length === 1) return activatePatient(matches[0], deps);
+  if (matches.length === 0) return ok(t(lang, "patientNotFound", { name: q }), lang, { ...base, tone: "warning" });
+  if (matches.length > 5) return ok(t(lang, "tooManyPatients"), lang, { ...base, tone: "warning" });
+  const pending: PendingChoice = {
+    kind: "choose",
+    purpose: "patient",
+    options: matches.map((m) => ({ id: m.patientId, label: m.fullName, sublabel: `#${m.number}${m.city ? ` · ${m.city}` : ""}` })),
+  };
+  deps.setCtx({ pending });
+  return ok(t(lang, "choosePatient", { n: matches.length }), lang, { ...base, pending });
+}
+
+const VALUE_EXAMPLE: Record<string, Record<Lang, string>> = {
+  BLOOD_PRESSURE: { en: "BP 130 over 85", hi: "बीपी 130 बटा 85", te: "బీపీ 130 బై 85" },
+  GLUCOSE: { en: "sugar 140", hi: "शुगर 140", te: "షుగర్ 140" },
+  WEIGHT: { en: "weight 60 kg", hi: "वज़न 60 किलो", te: "బరువు 60 కిలోలు" },
+};
+const VALUE_UNIT: Record<string, string> = { GLUCOSE: "mg/dL", WEIGHT: "kg", BLOOD_PRESSURE: "mmHg" };
+
+export async function proposeVisit(text: string, deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  const base = { intent: "ADD_VISIT" } as const;
+  const emergency = parseSymptoms(text).redFlag ? `${t(lang, "emergency")} ` : "";
+  const patient = await currentPatient(deps);
+  if (!patient) return ok(emergency + t(lang, "visitNeedPatient"), lang, { ...base, tone: "warning" });
+  if (deps.ctx.activePatient?.id !== patient.id) setActivePatient(patient, deps);
+
+  const parsed = parseVisit(text);
+  const prev = deps.ctx.visitDraft?.patientId === patient.id ? deps.ctx.visitDraft.draft : undefined;
+  const draft = mergeVisit(prev, parsed);
+  const keep = (d = draft) => deps.setCtx({ visitDraft: { patientId: patient.id, patientName: patient.name, draft: d } });
+
+  const issue = parsed.issues[0];
+  if (issue) {
+    keep();
+    const kind = measurementKindLabel(issue.kind, lang);
+    const msg =
+      issue.reason === "missing-value" ? t(lang, "visitNeedValue", { kind, example: VALUE_EXAMPLE[issue.kind][lang] })
+      : issue.reason === "implausible" ? t(lang, "diaryImplausible", { kind })
+      : t(lang, "visitUnit", { kind, unit: VALUE_UNIT[issue.kind] });
+    return ok(emergency + msg, lang, { ...base, tone: "warning" });
+  }
+  if (visitIsEmpty(draft)) {
+    keep();
+    return ok(emergency + t(lang, "visitWhatValues", { name: patient.name }), lang, { ...base, tone: emergency ? "warning" : "normal" });
+  }
+  if (!visitBody(draft).ok) {
+    deps.setCtx({ visitDraft: undefined });
+    return ok(emergency + t(lang, "visitInvalid"), lang, { ...base, tone: "warning" });
+  }
+  const lines = visitLines(draft, lang);
+  const pending: PendingConfirm = {
+    kind: "confirm",
+    visit: { patientId: patient.id, patientName: patient.name, draft },
+    displayField: t(lang, "visitFor", { name: patient.name }),
+    displayValue: lines.join(" · "),
+    lines,
+  };
+  deps.setCtx({ pending, visitDraft: undefined });
+  return ok(`${emergency}${t(lang, "confirmVisit", { name: patient.name, values: lines.join(", ") })} ${t(lang, "sayYesNo")}`, lang, { ...base, tone: emergency ? "warning" : "normal", pending });
+}
+
+async function saveVisit(v: PendingVisit, deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  const base = { intent: "ADD_VISIT" } as const;
+  const current = await currentPatient(deps);
+  if (current?.id !== v.patientId) {
+    deps.api.audit("VOICE_HOME_VISIT", "DENIED", v.patientId);
+    return ok(t(lang, "visitPatientChanged"), lang, { ...base, tone: "warning" });
+  }
+  const body = visitBody(v.draft);
+  if (!body.ok || !deps.api.saveVisit) return ok(t(lang, "visitSaveFailed"), lang, { ...base, tone: "error" });
+  try {
+    const saved = await deps.api.saveVisit(v.patientId, body.body);
+    if (!saved?.id || (deps.api.verifySaved && !(await deps.api.verifySaved("record", saved.id)))) throw new Error("not verified");
+    deps.api.audit("VOICE_HOME_VISIT", "SUCCESS", saved.id);
+    return ok(t(lang, "visitSaved", { name: v.patientName }), lang, { ...base, tone: "success" });
+  } catch {
+    deps.api.audit("VOICE_HOME_VISIT", "FAILED", v.patientId);
+    return ok(t(lang, "visitSaveFailed"), lang, { ...base, tone: "error" });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Reminders: resolve date + time (Asia/Kolkata) → confirm → save → verify
+// ---------------------------------------------------------------------------
+export async function proposeReminder(text: string, deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  const base = { intent: "SET_REMINDER" } as const;
+  const now = new Date(deps.now?.() ?? Date.now());
+  const r = parseReminderText(text, now);
+  const prev = deps.ctx.reminderDraft;
+  const patient = roleOf(deps) === "PATIENT" ? undefined : prev?.patientId ? { id: prev.patientId, name: prev.patientName ?? "" } : await currentPatient(deps);
+  const title = r.title ?? prev?.title;
+  const date = r.date && !(r.dateAssumed && prev?.date) ? r.date : prev?.date;
+  if (!r.time || !date) {
+    deps.setCtx({ reminderDraft: { date: r.date ?? prev?.date, title, patientId: patient?.id, patientName: patient?.name } });
+    return ok(t(lang, "reminderNeedTime"), lang, { ...base, tone: "warning" });
+  }
+  const dueAt = istInstant(date, r.time);
+  if (dueAt <= now) {
+    deps.setCtx({ reminderDraft: { date, title, patientId: patient?.id, patientName: patient?.name } });
+    return ok(t(lang, "reminderInPast"), lang, { ...base, tone: "warning" });
+  }
+  const reminder: PendingReminder = { title: title ?? t(lang, "reminderDefaultTitle"), dueAt: dueAt.toISOString(), patientId: patient?.id, patientName: patient?.name };
+  const when = formatReminderWhen(dueAt, lang);
+  const lines = [`${t(lang, "whenLabel")}: ${when}`, `${t(lang, "titleLabel")}: ${reminder.title}`, ...(patient ? [`${t(lang, "patientLabel")}: ${patient.name}`] : [])];
+  const pending: PendingConfirm = { kind: "confirm", reminder, displayField: t(lang, "reminderLabel"), displayValue: lines.join(" · "), lines };
+  deps.setCtx({ pending, reminderDraft: undefined });
+  const forWhom = patient ? t(lang, "reminderFor", { name: patient.name }) : "";
+  return ok(`${t(lang, "confirmReminder", { title: reminder.title, when, patient: forWhom })} ${t(lang, "sayYesNo")}`, lang, { ...base, pending });
+}
+
+async function saveReminder(r: PendingReminder, deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  const base = { intent: "SET_REMINDER" } as const;
+  if (!deps.api.saveReminder) return ok(t(lang, "reminderSaveFailed"), lang, { ...base, tone: "error" });
+  try {
+    const saved = await deps.api.saveReminder({ title: r.title, dueAt: r.dueAt, ...(r.patientId ? { patientId: r.patientId } : {}) });
+    if (!saved?.id || (deps.api.verifySaved && !(await deps.api.verifySaved("reminder", saved.id)))) throw new Error("not verified");
+    deps.api.audit("VOICE_REMINDER", "SUCCESS", saved.id);
+    return ok(t(lang, "reminderSaved", { when: formatReminderWhen(r.dueAt, lang) }), lang, { ...base, tone: "success" });
+  } catch {
+    deps.api.audit("VOICE_REMINDER", "FAILED");
+    return ok(t(lang, "reminderSaveFailed"), lang, { ...base, tone: "error" });
   }
 }

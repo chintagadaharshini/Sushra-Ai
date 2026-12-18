@@ -1,24 +1,32 @@
 import Link from "next/link";
 import { HeartHandshake, MapPin, Mic, UserPlus, Users } from "lucide-react";
 import { prisma } from "@/server/db";
+import { taskSummary } from "@/server/care-tasks";
+import { TaskSummaryCard } from "@/components/care/task-summary-card";
 import { listCarePatients } from "@/server/care";
+import { listReminders } from "@/server/reminders";
+import { RemindersCard } from "@/components/care/reminders-card";
 import type { SessionUser } from "@/server/session";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TryCommand, OpenAssistantButton } from "@/components/app/try-command";
-import { formatDate } from "@/lib/domain";
+import { formatDate, professionalVerification } from "@/lib/domain";
 
 export async function AshaDashboard({ user }: { user: SessionUser }) {
   const a = user.ashaProfile!;
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const [patients, visits, registered] = await Promise.all([
-    listCarePatients(user.id),
-    prisma.healthRecord.findMany({ where: { authorUserId: user.id }, orderBy: { recordDate: "desc" }, take: 6, include: { patient: { select: { id: true, fullName: true } } } }),
+  const [patients, tasks, reminders] = await Promise.all([listCarePatients(user.id), taskSummary(user), listReminders(user)]);
+  const activeIds = patients.map((p) => p.patientId);
+  const mine = { authorUserId: user.id, recordType: "HOME_VISIT" };
+  const [visits, visitsThisMonth, lastVisits, registered] = await Promise.all([
+    // Recent visits list: only patients who still share access (no names after revocation).
+    prisma.healthRecord.findMany({ where: { ...mine, patientId: { in: activeIds } }, orderBy: { recordDate: "desc" }, take: 6, include: { patient: { select: { id: true, fullName: true } } } }),
+    // Statistics over ALL of this worker's visits, not just the latest six.
+    prisma.healthRecord.count({ where: { ...mine, recordDate: { gte: monthStart } } }),
+    prisma.healthRecord.groupBy({ by: ["patientId"], where: { ...mine, patientId: { in: activeIds } }, _max: { recordDate: true } }),
     prisma.patientProfile.count({ where: { registeredByUserId: user.id } }),
   ]);
-  const visitsThisMonth = visits.filter((v) => v.recordDate >= monthStart).length;
-  const lastVisit = new Map<string, Date>();
-  for (const v of visits) if (!lastVisit.has(v.patientId)) lastVisit.set(v.patientId, v.recordDate);
+  const lastVisit = new Map<string, Date>(lastVisits.flatMap((g) => (g._max.recordDate ? [[g.patientId, g._max.recordDate] as [string, Date]] : [])));
   const dueVisit = patients.filter((p) => {
     const last = lastVisit.get(p.patientId);
     return !last || Date.now() - +last > 30 * 864e5;
@@ -33,7 +41,10 @@ export async function AshaDashboard({ user }: { user: SessionUser }) {
             <p className="text-sm font-semibold text-brand-200">ASHA workspace</p>
             <h1 className="mt-1 text-3xl font-extrabold tracking-tight md:text-4xl">Namaste, {a.fullName.split(" ")[0]} 🙏</h1>
             <p className="mt-2 flex items-center gap-1.5 text-slate-300"><MapPin className="size-4" aria-hidden />{a.village} · {a.phcName} · {a.district}</p>
-            <div className="mt-3"><Badge className="bg-white/10 text-white">ASHA ID: {a.ashaId}</Badge></div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Badge className="bg-white/10 text-white">ASHA ID: {a.ashaId}</Badge>
+              <Badge tone={professionalVerification(a.verificationStatus).verified ? "brand" : professionalVerification(a.verificationStatus).tone} data-testid="verification-badge">{professionalVerification(a.verificationStatus).label}</Badge>
+            </div>
           </div>
           <div className="flex flex-wrap gap-3">
             <Link href="/patients/register" className="flex items-center gap-2 rounded-2xl bg-brand-500 px-5 py-4 font-bold text-ink hover:bg-brand-400"><UserPlus className="size-5" aria-hidden />Register a patient</Link>
@@ -57,6 +68,11 @@ export async function AshaDashboard({ user }: { user: SessionUser }) {
           </div>
         ))}
       </section>
+
+      <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <RemindersCard reminders={reminders} tryCmd="రేపు ఉదయం 10 గంటలకు బీపీ చెక్ గురించి గుర్తు చేయి" />
+        <TaskSummaryCard title="My assigned follow-ups" tasks={tasks.all} empty="No follow-ups assigned to you." href="/patients" linkLabel="My patients" patientLinks testId="asha-followups" />
+      </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card className="self-start xl:col-span-2">
@@ -92,6 +108,8 @@ export async function AshaDashboard({ user }: { user: SessionUser }) {
             <CardHeader><CardTitle>Try a voice command</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
               <TryCommand cmd="నా రోగులను చూపించు" />
+              <TryCommand cmd="Select patient 20" />
+              <TryCommand cmd="मरीज़ नंबर 12 चुनो" />
               <TryCommand cmd="కొత్త రోగిని నమోదు చేయి" />
               <TryCommand cmd="नया मरीज़ रजिस्टर करो" />
             </CardContent>

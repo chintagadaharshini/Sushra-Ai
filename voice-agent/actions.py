@@ -15,7 +15,7 @@ from typing import Any, Awaitable, Callable
 
 from pydantic import BaseModel, Field, ValidationError
 
-PAGES = ["dashboard", "records", "profile", "appointments", "facilities", "help", "back", "patients", "register_patient"]
+PAGES = ["dashboard", "records", "timeline", "trends", "care_plan", "profile", "appointments", "facilities", "help", "back", "patients", "register_patient"]
 CATEGORIES = ["blood_test", "diabetes", "lipid", "thyroid", "consultation", "prescription", "chest_xray", "bp_log"]
 WHICH = ["latest", "oldest", "this", "1", "2", "3", "4", "5"]
 LANGS = ["en", "hi", "te"]
@@ -23,6 +23,9 @@ CITIES = ["Hyderabad", "Visakhapatnam", "Vijayawada", "Guntur", "Warangal", "Tir
 FACILITY_TYPES = ["HOSPITAL", "CLINIC", "PHC", "DIAGNOSTIC_LAB", "PHARMACY"]
 FIELDS = ["city", "preferredLanguage", "textScale", "voiceResponses", "department", "preferredDate"]
 DIRECTIONS = ["up", "down", "top", "bottom"]
+ANSWERS = ["yes", "no", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+MAX_PATIENT_NUMBER = 200
+MAX_PATIENT_NAME = 60
 
 # JSON-schema style tool specs (converted to pipecat FunctionSchema in bot.py)
 TOOL_SPECS: list[dict[str, Any]] = [
@@ -76,9 +79,54 @@ TOOL_SPECS: list[dict[str, Any]] = [
         "required": ["field", "value"],
     },
     {
+        "name": "log_health_entry",
+        "description": (
+            "Patients only. When the user reports a home reading (blood pressure, blood sugar, weight) or symptoms they have, "
+            "pass their own words unchanged. The app extracts the values itself, shows them and asks the user to confirm; "
+            "nothing is saved until they say yes. Never put numbers the user did not say."
+        ),
+        "properties": {"user_words": {"type": "string", "description": "The user's sentence exactly as they said it (max 300 characters)."}},
+        "required": ["user_words"],
+    },
+    {
+        "name": "add_visit",
+        "description": (
+            "ASHA workers only. Records a home visit for the currently selected patient. Pass the user's own words unchanged; "
+            "the app extracts BP, weight, blood sugar and notes itself, shows a confirmation card, and nothing is saved until "
+            "the user says yes. Never add numbers, diagnoses or medicines the user did not say."
+        ),
+        "properties": {"user_words": {"type": "string", "description": (
+            "The ASHA worker's sentence exactly as said (max 300 characters), e.g. "
+            "'add visit BP 130 over 85 weight 60 kg sugar 140 notes mild cough'.")}},
+        "required": ["user_words"],
+    },
+    {
+        "name": "set_reminder",
+        "description": (
+            "ASHA workers and doctors. Sets a reminder. Pass the user's own words unchanged; the app resolves the date and time "
+            "itself (today / tomorrow / day after tomorrow, explicit time, Asia/Kolkata) and asks the user to confirm date, "
+            "time, title and patient before saving. No notifications are sent."
+        ),
+        "properties": {"user_words": {"type": "string", "description": (
+            "The user's sentence exactly as said (max 300 characters), e.g. 'remind me tomorrow at 10 am to check her BP'.")}},
+        "required": ["user_words"],
+    },
+    {
+        "name": "select_patient",
+        "description": (
+            "ASHA workers and doctors. Selects the active patient, by their number on the numbered patient list OR by name "
+            "(give exactly one). If a name matches several patients or none, the app shows a numbered list and asks; never guess."
+        ),
+        "properties": {
+            "number": {"type": "integer", "minimum": 1, "maximum": MAX_PATIENT_NUMBER, "description": "The patient's number on the numbered patient list."},
+            "name": {"type": "string", "maxLength": MAX_PATIENT_NAME, "description": "The patient's name as spoken."},
+        },
+        "required": [],
+    },
+    {
         "name": "reply_to_app_prompt",
         "description": "Pass the user's answer to a pending app prompt: 'yes' or 'no' for a confirmation, or an option number for a choice list.",
-        "properties": {"answer": {"type": "string", "enum": ["yes", "no", "1", "2", "3", "4", "5"]}},
+        "properties": {"answer": {"type": "string", "enum": ANSWERS}},
         "required": ["answer"],
     },
     {
@@ -140,6 +188,9 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
         mapping = {
             "dashboard": {"type": "NAVIGATE_DASHBOARD", "params": {}},
             "records": {"type": "OPEN_HEALTH_RECORDS", "params": {}},
+            "timeline": {"type": "OPEN_TIMELINE", "params": {}},
+            "trends": {"type": "OPEN_TRENDS", "params": {}},
+            "care_plan": {"type": "OPEN_CARE_PLAN", "params": {}},
             "profile": {"type": "OPEN_PROFILE", "params": {}},
             "appointments": {"type": "OPEN_APPOINTMENTS", "params": {}},
             "facilities": {"type": "SEARCH_FACILITIES", "params": {}},
@@ -206,9 +257,40 @@ def tool_to_action(name: str, args: dict[str, Any]) -> dict[str, Any]:
             _check(v, ["normal", "large", "xlarge"], "textScale")
         return {"kind": "intent", "intent": {"type": "UPDATE_FORM_FIELD", "params": {"field": field, "value": v}}}
 
+    if name == "log_health_entry":
+        words = str(args.get("user_words", "")).strip()
+        if not words:
+            raise ActionError("user_words is required")
+        return {"kind": "diary", "text": words[:300]}
+
+    if name in ("add_visit", "set_reminder"):
+        words = str(args.get("user_words", "")).strip()
+        if not words:
+            raise ActionError("user_words is required")
+        return {"kind": "visit" if name == "add_visit" else "reminder", "text": words[:300]}
+
+    if name == "select_patient":
+        number, patient_name = args.get("number"), args.get("name")
+        if (number is None) == (patient_name is None):
+            raise ActionError("give exactly one of number or name")
+        if number is not None:
+            if isinstance(number, str) and number.strip().isdigit():
+                number = int(number.strip())
+            if isinstance(number, bool) or not isinstance(number, int):
+                raise ActionError("number must be a whole number")
+            if not 1 <= number <= MAX_PATIENT_NUMBER:
+                raise ActionError(f"number must be between 1 and {MAX_PATIENT_NUMBER}")
+            return {"kind": "intent", "intent": {"type": "SELECT_PATIENT", "params": {"patientNumber": number}}}
+        query = str(patient_name).strip()
+        if not query:
+            raise ActionError("name is required")
+        if len(query) > MAX_PATIENT_NAME:
+            raise ActionError(f"name must be at most {MAX_PATIENT_NAME} characters")
+        return {"kind": "intent", "intent": {"type": "SELECT_PATIENT", "params": {"patientQuery": query}}}
+
     if name == "reply_to_app_prompt":
         ans = args.get("answer")
-        _check(ans, ["yes", "no", "1", "2", "3", "4", "5"], "answer")
+        _check(ans, ANSWERS, "answer")
         if not ans:
             raise ActionError("answer is required")
         return {"kind": "reply", "text": ans}

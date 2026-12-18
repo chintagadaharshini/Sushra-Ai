@@ -3,6 +3,9 @@
 // safe to use for critical actions. An optional LLM may *propose* an intent for
 // unknown utterances, but its output is validated against `intentSchema`.
 import { z } from "zod";
+import { normalizeDiary, parseMeasurement, parseSymptoms } from "../health-diary";
+import { REMINDER_WORDS, mentionsReminder } from "../reminders";
+import { VISIT_WORDS, hasVisitContent } from "./visit";
 import { CITIES, DEPARTMENTS, LANGS, TEXT_SCALES, containsSensitive, type CityId, type Lang } from "../domain";
 
 export const INTENT_TYPES = [
@@ -19,8 +22,16 @@ export const INTENT_TYPES = [
   "GO_BACK",
   "CHANGE_LANGUAGE",
   "CANCEL_ACTION",
+  // health diary + timeline (patients)
+  "LOG_HEALTH_ENTRY",
+  "OPEN_TIMELINE",
+  "OPEN_TRENDS",
+  "OPEN_CARE_PLAN",
   // care-team roles (doctor / ASHA worker)
   "OPEN_PATIENTS",
+  "SELECT_PATIENT", // pick the active patient by list number or name
+  "ADD_VISIT", // ASHA home visit (readings + notes), confirmed before saving
+  "SET_REMINDER", // reminder for today / tomorrow / day after tomorrow at a time (Asia/Kolkata)
   // safety + fallback
   "BLOCKED_SENSITIVE",
   "UNKNOWN",
@@ -50,6 +61,15 @@ export const intentSchema = z.object({
       openHelpPage: z.boolean().optional(),
       reportsOnly: z.boolean().optional(), // "report" (lab/imaging) rather than any record
       register: z.boolean().optional(), // OPEN_PATIENTS: open the registration form
+      // LOG_HEALTH_ENTRY: the person's own words. Values are always re-parsed deterministically from
+      // this text (src/lib/health-diary.ts) and confirmed on screen; nothing else carries numbers.
+      diaryText: z.string().max(300).optional(),
+      // ADD_VISIT / SET_REMINDER: likewise the person's own words, parsed deterministically.
+      visitText: z.string().max(300).optional(),
+      reminderText: z.string().max(300).optional(),
+      // SELECT_PATIENT: number on the patient list, or the spoken name (matched, never guessed).
+      patientNumber: z.number().int().min(1).max(500).optional(),
+      patientQuery: z.string().max(60).optional(),
     })
     .strict()
     .default({}),
@@ -115,6 +135,9 @@ const L = {
   departmentWord: ["department", "speciality", "specialty", "विभाग", "విభాగం", "డిపార్ట్‌మెంట్"],
   dateWord: ["date", "preferred date", "तारीख", "తేదీ"],
   patients: ["patients", "patient list", "my patients", "मरीज़", "मरीज", "मरीजों", "मरीज़ों", "रोगी", "రోగులు", "రోగుల", "రోగి", "పేషెంట్స్", "పేషెంట్ల", "పేషెంట్"],
+  timeline: ["timeline", "health timeline", "history", "health history", "diary", "health diary", "टाइमलाइन", "इतिहास", "डायरी", "हेल्थ डायरी", "టైమ్‌లైన్", "టైమ్లైన్", "చరిత్ర", "డైరీ", "హెల్త్ డైరీ"],
+  carePlan: ["care plan", "my tasks", "pending tasks", "follow up", "follow-up", "follow ups", "follow-ups", "referral", "referrals", "to do", "केयर प्लान", "मेरे काम", "फॉलो अप", "फ़ॉलो-अप", "रेफ़रल", "रेफरल", "కేర్ ప్లాన్", "నా పనులు", "ఫాలో అప్", "ఫాలో-అప్", "రెఫరల్", "చేయాల్సినవి"],
+  trends: ["trend", "trends", "graph", "graphs", "chart", "charts", "progress", "ट्रेंड", "ग्राफ़", "ग्राफ", "चार्ट", "ట్రెండ్", "ట్రెండ్స్", "గ్రాఫ్", "చార్ట్", "ధోరణి", "ధోరణులు"],
   registerPatient: ["register", "registration", "new patient", "add patient", "enroll", "enrol", "रजिस्टर", "नया मरीज़", "नया मरीज", "नए मरीज", "पंजीकरण", "నమోదు", "రిజిస్టర్", "కొత్త రోగి", "కొత్త పేషెంట్"],
 };
 
@@ -255,6 +278,39 @@ export interface RecognizeContext {
   activeForm?: "preferences" | "appointment-request" | null;
   /** Care-team list on screen — enables "open the first patient". */
   hasVisiblePatients?: boolean;
+  /** Signed-in role: for doctors / ASHA workers a spoken reading belongs to a visit, not their own diary. */
+  role?: "PATIENT" | "DOCTOR" | "ASHA";
+  /** A partial visit or reminder is waiting for the missing details. */
+  draft?: "visit" | "reminder";
+}
+
+// ---------------------------------------------------------------------------
+// Patient selection
+// ---------------------------------------------------------------------------
+const PATIENT_ONE = ["patient", "రోగి", "రోగిని", "పేషెంట్", "पेशेंट", "मरीज़", "मरीज", "मरीज़", "रोगी"].map((x) => x.normalize("NFC"));
+const SELECT_VERBS = ["select", "choose", "pick", "switch to", "ఎంచుకో", "ఎంచుకోండి", "సెలెక్ట్", "चुनो", "चुनें", "चुनिए", "सेलेक्ट"];
+const SELECT_STOP = new Set(
+  ["select", "choose", "pick", "switch", "change", "to", "open", "show", "the", "patient", "patients", "number", "no", "named", "called", "name", "my", "list", "please", "record", "records", "details",
+    "ఎంచుకో", "ఎంచుకోండి", "సెలెక్ట్", "మార్చు", "తెరువు", "తెరవండి", "చూపించు", "రోగి", "రోగిని", "పేషెంట్", "నంబర్", "అనే", "పేరు", "గల", "నా",
+    "चुनो", "चुनें", "चुनिए", "सेलेक्ट", "बदलो", "खोलो", "दिखाओ", "मरीज़", "मरीज", "रोगी", "पेशेंट", "नंबर", "नाम", "की", "का", "वाली", "वाला", "मेरे", "मेरी", "को"].map((x) => x.normalize("NFC")),
+);
+
+/** "select patient 20", "రోగి ౫ తెరువు", "मरीज़ नंबर 12 चुनो", "choose patient Anjali" */
+export function parsePatientSelection(raw: string, t: string): { patientNumber?: number; patientQuery?: string } | null {
+  if (!has(t, PATIENT_ONE)) return null; // "switch to Hindi" / "change city" are not patient selection
+  const digits = normalizeDiary(raw);
+  const n = digits.match(/(?:^|[^0-9])(\d{1,3})(?![0-9])/);
+  if (n && has(t, PATIENT_ONE)) {
+    const num = Number(n[1]);
+    if (num >= 1 && num <= 500) return { patientNumber: num };
+  }
+  if (!has(t, SELECT_VERBS) && !(has(t, PATIENT_ONE) && has(t, ["open", "తెరువు", "खोलो"]))) return null;
+  const ord = findOrdinal(t);
+  if (typeof ord === "number" && has(t, PATIENT_ONE)) return { patientNumber: ord }; // "open the first patient"
+  if (ord !== undefined) return null;
+  const words = t.split(" ").filter((w) => w && !SELECT_STOP.has(w.normalize("NFC")) && !/\d/.test(w));
+  const q = words.join(" ").trim();
+  return q.length >= 2 ? { patientQuery: q.slice(0, 60) } : null;
 }
 
 /** "latest report" means a lab/imaging report, while "latest record"/"latest one" means anything. */
@@ -279,6 +335,33 @@ export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
   const langMention = findLanguageMention(t);
   const city = findCity(t);
   const anaphora = has(t, L.anaphora);
+
+  // 1a. Reminders ("remind me tomorrow at 10 am…") — before readings, since titles often name one.
+  if (mentionsReminder(raw) || (ctx.draft === "reminder" && /[0-9०-९౦-౯]/.test(raw)) || (ctx.draft === "reminder" && has(t, [...REMINDER_WORDS.tomorrow, ...REMINDER_WORDS.dayAfter, ...REMINDER_WORDS.today])))
+    return mk("SET_REMINDER", { reminderText: raw.trim().slice(0, 300) });
+
+  // 1b. Care team: a home visit. A reading said by a doctor / ASHA worker is about the patient, not them.
+  const careRole = ctx.role === "DOCTOR" || ctx.role === "ASHA";
+  if (careRole && !has(t, L.explain) && !has(t, L.appointments.filter((a) => a !== "visit"))) {
+    const visitWord = has(t, VISIT_WORDS.visit);
+    const content = hasVisitContent(raw);
+    if ((visitWord && (content || has(t, ["add", "record", "log", "new", "enter", "save", "జోడించు", "నమోదు", "రాయి", "కొత్త", "జోడించండి", "जोड़ो", "दर्ज", "लिखो", "नई", "नया"]))) || (content && (ctx.draft === "visit" || parseMeasurement(raw) !== null)))
+      return mk("ADD_VISIT", { visitText: raw.trim().slice(0, 300) });
+  }
+
+  // 1c. Care team: pick the active patient by list number or name.
+  const sel = parsePatientSelection(raw, t);
+  if (sel) return mk("SELECT_PATIENT", sel);
+
+  // 1d. Health diary: a reading with a number ("bp 130 over 85", "शुगर 140"), or symptoms the person
+  //     says they have. Warning signs always route here so emergency guidance is given.
+  if (!has(t, L.explain)) {
+    const m = parseMeasurement(raw);
+    const hasNumber = /[0-9०-९౦-౯]/.test(raw);
+    const sym = parseSymptoms(raw);
+    if ((m && (m.ok || hasNumber)) || (sym.codes.length > 0 && (sym.cued || sym.redFlag) && !has(t, L.records) && !has(t, L.open)))
+      return mk("LOG_HEALTH_ENTRY", { diaryText: raw.trim().slice(0, 300) });
+  }
 
   // 2. Explain (before language-change, so "explain it in Telugu" is not a language switch)
   if (has(t, L.explain)) {
@@ -333,6 +416,11 @@ export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
     return mk("OPEN_SPECIFIC_REPORT", { category, ordinal, reportsOnly: reportsOnly(t) || undefined });
   }
   if (mentionsRecords && anaphora && ctx.hasSelectedRecord && has(t, L.open)) return mk("OPEN_SPECIFIC_REPORT", { anaphora: true });
+
+  // 7b. Care plan / timeline / trends
+  if (has(t, L.carePlan)) return mk("OPEN_CARE_PLAN");
+  if (has(t, L.trends)) return mk("OPEN_TRENDS");
+  if (has(t, L.timeline)) return mk("OPEN_TIMELINE");
 
   // 8. Records list
   if (mentionsRecords) return mk("OPEN_HEALTH_RECORDS");

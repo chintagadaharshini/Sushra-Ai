@@ -6,16 +6,19 @@ import type { SessionUser } from "./session";
 import { getHealthDataProvider } from "./abdm";
 import type { RecordDetailDTO } from "@/lib/domain";
 
+/** The one server-side definition of an active consent: GRANTED and not expired. */
+export function activeConsentWhere(now: Date = new Date()) {
+  return { status: "GRANTED", OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] };
+}
+
 export async function activeCareConsent(granteeUserId: string, patientId: string) {
-  return prisma.consentRecord.findFirst({
-    where: {
-      patientId,
-      grantedToUserId: granteeUserId,
-      purpose: "CARE_ACCESS",
-      status: "GRANTED",
-      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-    },
-  });
+  return prisma.consentRecord.findFirst({ where: { patientId, grantedToUserId: granteeUserId, purpose: "CARE_ACCESS", ...activeConsentWhere() } });
+}
+
+/** Patient IDs this doctor / ASHA worker may currently see. */
+export async function activeCarePatientIds(granteeUserId: string): Promise<string[]> {
+  const rows = await prisma.consentRecord.findMany({ where: { grantedToUserId: granteeUserId, purpose: "CARE_ACCESS", ...activeConsentWhere() }, select: { patientId: true }, distinct: ["patientId"] });
+  return rows.map((r) => r.patientId);
 }
 
 export async function canViewPatient(user: Pick<SessionUser, "id" | "role" | "profile">, patientId: string): Promise<boolean> {
@@ -23,19 +26,25 @@ export async function canViewPatient(user: Pick<SessionUser, "id" | "role" | "pr
   return Boolean(await activeCareConsent(user.id, patientId));
 }
 
-/** Patients who currently share their records with this doctor / ASHA worker. */
+/**
+ * Patients who currently share their records with this doctor / ASHA worker, oldest share first so a
+ * patient's list number stays the same when new patients are added. `number` is the position in the
+ * full list (also when a search filters it), which is what "select patient 20" refers to.
+ */
 export async function listCarePatients(granteeUserId: string, q?: string) {
   const consents = await prisma.consentRecord.findMany({
-    where: { grantedToUserId: granteeUserId, purpose: "CARE_ACCESS", status: "GRANTED", OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    where: { grantedToUserId: granteeUserId, purpose: "CARE_ACCESS", ...activeConsentWhere() },
     include: { patient: { include: { records: { orderBy: { recordDate: "desc" }, take: 1, select: { recordDate: true, title: true } }, _count: { select: { records: true } } } } },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   const seen = new Set<string>();
   const needle = q?.trim().toLowerCase();
   return consents
     .filter((c) => (seen.has(c.patientId) ? false : (seen.add(c.patientId), true)))
-    .filter((c) => !needle || `${c.patient.fullName} ${c.patient.city ?? ""} ${c.patient.healthId}`.toLowerCase().includes(needle))
-    .map((c) => ({
+    .map((c, i) => ({ c, number: i + 1 }))
+    .filter(({ c }) => !needle || `${c.patient.fullName} ${c.patient.city ?? ""} ${c.patient.healthId}`.toLowerCase().includes(needle))
+    .map(({ c, number }) => ({
+      number,
       patientId: c.patientId,
       fullName: c.patient.fullName,
       gender: c.patient.gender,

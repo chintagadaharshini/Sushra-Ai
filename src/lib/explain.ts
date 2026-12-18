@@ -155,6 +155,8 @@ export interface ExplanationItem {
   status: "low" | "high" | "normal" | "unknown";
   line: string;
   meaning?: string;
+  /** Where this value comes from: the report line it was read from, or the stored value and range */
+  evidence: string;
 }
 export interface Explanation {
   recordId: string;
@@ -188,6 +190,7 @@ export function explainRecord(record: RecordDetailDTO, lang: Lang): Explanation 
         status,
         line: fill(T.valueLine[lang], { name, value: valueDisplay, unit: l.unit, range: rangeDisplay, status: STATUS[status][lang] }),
         meaning: g ? fill(T.meaning[lang], { name, meaning: g.meaning[lang] }) : undefined,
+        evidence: l.sourceText ? `“${l.sourceText}”` : `${l.testName}: ${valueDisplay} ${l.unit}${l.refText ? ` (printed range ${l.refText})` : l.refLow != null || l.refHigh != null ? ` (range ${l.refLow ?? ""}–${l.refHigh ?? ""})` : " (no range on report)"}`,
       };
     });
     const flagged = items.filter((i) => i.status === "low" || i.status === "high");

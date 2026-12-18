@@ -1,0 +1,185 @@
+import "server-only";
+// Unified patient timeline and comparable trend series. Callers must have checked access first
+// (patient = own profile; doctor/ASHA = active CARE_ACCESS consent via canViewPatient).
+import { prisma } from "./db";
+import { comparableKey, formatMeasurement, symptomLabel, type MeasurementDraft } from "@/lib/health-diary";
+import type { DiaryEntry } from "@/lib/voice/store";
+
+export const TIMELINE_TYPES = ["REPORT", "CONSULTATION", "PRESCRIPTION", "HOME_VISIT", "PATIENT_NOTE", "MEASUREMENT", "SYMPTOM", "APPOINTMENT", "CARE_TASK"] as const;
+export type TimelineType = (typeof TIMELINE_TYPES)[number];
+
+export interface TimelineItem {
+  id: string;
+  type: TimelineType;
+  date: string;
+  title: string;
+  detail: string;
+  /** Who/what the information came from, e.g. "Laboratory report", "Patient-reported" */
+  source: string;
+  href?: string;
+  flag?: "warning";
+}
+
+const RECORD_TYPE: Record<string, TimelineType> = { LAB_REPORT: "REPORT", IMAGING: "REPORT", CONSULTATION: "CONSULTATION", PRESCRIPTION: "PRESCRIPTION", HOME_VISIT: "HOME_VISIT", PATIENT_NOTE: "PATIENT_NOTE" };
+const SOURCE_LABEL: Record<string, string> = {
+  PROVIDER: "Laboratory / provider report",
+  CLINICIAN_ENTERED: "Entered by doctor",
+  ASHA_ENTERED: "Recorded by ASHA worker",
+  PATIENT: "Patient-reported",
+  PATIENT_REPORTED: "Patient-reported",
+  ASHA_RECORDED: "Recorded by ASHA worker",
+  CLINICIAN_RECORDED: "Recorded by clinician",
+  UPLOADED_REPORT: "Uploaded report (patient-confirmed extraction)",
+};
+
+export interface TimelineFilter {
+  types?: TimelineType[];
+  from?: Date;
+  to?: Date;
+  limit?: number;
+}
+
+export async function buildTimeline(patientId: string, f: TimelineFilter = {}, recordHref = (id: string) => `/records/${id}`): Promise<TimelineItem[]> {
+  const want = (t: TimelineType) => !f.types?.length || f.types.includes(t);
+  const range = (field: string) => (f.from || f.to ? { [field]: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {});
+  const limit = Math.min(f.limit ?? 200, 500);
+  const recordTypes = Object.entries(RECORD_TYPE).filter(([, t]) => want(t)).map(([rt]) => rt);
+
+  const [records, measurements, symptoms, appointments, tasks] = await Promise.all([
+    recordTypes.length ? prisma.healthRecord.findMany({ where: { patientId, recordType: { in: recordTypes }, ...range("recordDate") }, orderBy: { recordDate: "desc" }, take: limit, select: { id: true, recordType: true, title: true, recordDate: true, facilityName: true, source: true, summary: true, _count: { select: { labResults: true } } } }) : [],
+    want("MEASUREMENT") ? prisma.healthMeasurement.findMany({ where: { patientId, ...range("measuredAt") }, orderBy: { measuredAt: "desc" }, take: limit }) : [],
+    want("SYMPTOM") ? prisma.symptomEntry.findMany({ where: { patientId, ...range("notedAt") }, orderBy: { notedAt: "desc" }, take: limit }) : [],
+    want("APPOINTMENT") ? prisma.appointment.findMany({ where: { patientId, ...range("createdAt") }, orderBy: { createdAt: "desc" }, take: limit, include: { facility: { select: { name: true } } } }) : [],
+    want("CARE_TASK") ? listTasksForTimeline(patientId, f, limit) : [],
+  ]);
+
+  const items: TimelineItem[] = [
+    ...records.map((r) => ({
+      id: r.id, type: RECORD_TYPE[r.recordType] ?? "REPORT", date: r.recordDate.toISOString(), title: r.title,
+      detail: [r.facilityName, r._count.labResults ? `${r._count.labResults} lab values` : null].filter(Boolean).join(" · "),
+      source: SOURCE_LABEL[r.source] ?? r.source, href: recordHref(r.id),
+    })),
+    ...measurements.map((m) => ({
+      id: m.id, type: "MEASUREMENT" as const, date: m.measuredAt.toISOString(), title: formatMeasurement(m, "en"),
+      detail: m.channel === "VOICE" ? "Entered by voice, confirmed on screen" : "Entered on screen", source: SOURCE_LABEL[m.source] ?? m.source,
+    })),
+    ...symptoms.map((s) => ({
+      id: s.id, type: "SYMPTOM" as const, date: s.notedAt.toISOString(), title: `Symptoms: ${s.codes.split(",").map((c) => symptomLabel(c, "en")).join(", ")}`,
+      detail: `“${s.description}”`, source: SOURCE_LABEL[s.source] ?? s.source, ...(s.redFlag ? { flag: "warning" as const } : {}),
+    })),
+    ...appointments.map((a) => ({
+      id: a.id, type: "APPOINTMENT" as const, date: (a.scheduledAt ?? a.createdAt).toISOString(),
+      title: `${a.department} appointment ${a.status === "REQUESTED" ? "requested" : a.status.toLowerCase()}`,
+      detail: `${a.facility.name}${a.preferredDate && !a.scheduledAt ? ` · preferred ${a.preferredDate.toISOString().slice(0, 10)}` : ""}`, source: "Appointment request", href: "/appointments",
+    })),
+    ...tasks,
+  ];
+  return items.sort((a, b) => +new Date(b.date) - +new Date(a.date)).slice(0, limit);
+}
+
+// Filled in by the care-task module; kept here so the timeline has one entry point.
+async function listTasksForTimeline(patientId: string, f: TimelineFilter, limit: number): Promise<TimelineItem[]> {
+  const { tasksForTimeline } = await import("./care-tasks");
+  return tasksForTimeline(patientId, f, limit);
+}
+
+// ---------------------------------------------------------------------------
+// Trends: one series per comparable quantity. Lab and home readings are never merged.
+// ---------------------------------------------------------------------------
+export interface TrendSeriesPoint { date: string; value: number; ref: { type: "LabResult" | "HealthMeasurement"; id: string; href?: string } }
+export interface TrendSeries {
+  key: string;
+  label: string;
+  unit: string;
+  source: "LAB" | "DIARY";
+  points: TrendSeriesPoint[];
+  /** Same range on every point → can be drawn as a band; otherwise null. */
+  refLow: number | null;
+  refHigh: number | null;
+  /** Second line for blood pressure (diastolic). */
+  secondary?: { label: string; points: TrendSeriesPoint[] };
+  latest?: { date: string; value: number; secondary?: number };
+  previous?: { date: string; value: number; secondary?: number };
+}
+
+const LAB_SERIES: { code: string; label: string }[] = [
+  { code: "HGB", label: "Haemoglobin (lab)" },
+  { code: "FBS", label: "Fasting blood glucose (lab)" },
+  { code: "HBA1C", label: "HbA1c (lab)" },
+  { code: "TCHOL", label: "Total cholesterol (lab)" },
+  { code: "LDL", label: "LDL cholesterol (lab)" },
+];
+
+const CONTEXT_TEXT: Record<string, string> = { FASTING: "fasting", POST_MEAL: "after food", RANDOM: "random" };
+
+function withLatest(s: Omit<TrendSeries, "latest" | "previous">): TrendSeries {
+  const n = s.points.length;
+  const at = (i: number) => (i >= 0 ? { date: s.points[i].date, value: s.points[i].value, ...(s.secondary ? { secondary: s.secondary.points[i]?.value } : {}) } : undefined);
+  return { ...s, latest: at(n - 1), previous: at(n - 2) };
+}
+
+export async function buildTrends(patientId: string, f: { from?: Date; to?: Date; kinds?: string[] } = {}, recordHref = (id: string) => `/records/${id}`): Promise<TrendSeries[]> {
+  const dateRange = (field: string) => (f.from || f.to ? { [field]: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {});
+  const [labs, measurements] = await Promise.all([
+    prisma.labResult.findMany({
+      where: { testCode: { in: LAB_SERIES.map((l) => l.code) }, value: { not: null }, record: { patientId, ...dateRange("recordDate") } },
+      select: { id: true, testCode: true, value: true, unit: true, refLow: true, refHigh: true, record: { select: { id: true, recordDate: true } } },
+    }),
+    prisma.healthMeasurement.findMany({ where: { patientId, ...dateRange("measuredAt") }, orderBy: { measuredAt: "asc" } }),
+  ]);
+
+  const series: TrendSeries[] = [];
+  for (const def of LAB_SERIES) {
+    // Group by unit too: values in different units are separate series, never converted silently.
+    const byUnit = new Map<string, typeof labs>();
+    for (const l of labs.filter((x) => x.testCode === def.code)) byUnit.set(l.unit, [...(byUnit.get(l.unit) ?? []), l]);
+    for (const [unit, rows] of byUnit) {
+      rows.sort((a, b) => +a.record.recordDate - +b.record.recordDate);
+      const sameRange = rows.every((r) => r.refLow === rows[0].refLow && r.refHigh === rows[0].refHigh);
+      series.push(withLatest({
+        key: `LAB|${def.code}|${unit}`, label: def.label, unit, source: "LAB",
+        points: rows.map((r) => ({ date: r.record.recordDate.toISOString(), value: r.value!, ref: { type: "LabResult", id: r.id, href: recordHref(r.record.id) } })),
+        refLow: sameRange ? rows[0].refLow : null, refHigh: sameRange ? rows[0].refHigh : null,
+      }));
+    }
+  }
+
+  const groups = new Map<string, typeof measurements>();
+  for (const m of measurements) groups.set(comparableKey(m), [...(groups.get(comparableKey(m)) ?? []), m]);
+  for (const [key, rows] of groups) {
+    const m0 = rows[0];
+    const ref = (m: (typeof rows)[number]) => ({ type: "HealthMeasurement" as const, id: m.id });
+    if (m0.kind === "BLOOD_PRESSURE") {
+      series.push(withLatest({
+        key: `DIARY|${key}`, label: "Blood pressure (home readings)", unit: "mmHg", source: "DIARY", refLow: null, refHigh: null,
+        points: rows.map((m) => ({ date: m.measuredAt.toISOString(), value: m.systolic!, ref: ref(m) })),
+        secondary: { label: "Diastolic", points: rows.map((m) => ({ date: m.measuredAt.toISOString(), value: m.diastolic!, ref: ref(m) })) },
+      }));
+    } else {
+      const label = m0.kind === "GLUCOSE" ? `Blood sugar, ${CONTEXT_TEXT[m0.context ?? "RANDOM"]} (home readings)` : "Weight (home readings)";
+      series.push(withLatest({ key: `DIARY|${key}`, label, unit: m0.unit, source: "DIARY", refLow: null, refHigh: null, points: rows.map((m) => ({ date: m.measuredAt.toISOString(), value: m.value!, ref: ref(m) })) }));
+    }
+  }
+  const kinds = f.kinds?.length ? f.kinds : null;
+  return series.filter((s) => !kinds || kinds.some((k) => s.key.includes(k)));
+}
+
+// ---------------------------------------------------------------------------
+export async function saveDiaryEntry(opts: { patientId: string; userId: string; entry: DiaryEntry; channel: "UI" | "VOICE"; source: "PATIENT_REPORTED" | "ASHA_RECORDED" | "CLINICIAN_RECORDED"; at?: Date }) {
+  const { patientId, userId, entry, channel, source } = opts;
+  const when = opts.at ?? new Date();
+  if (entry.type === "measurement") {
+    const m: MeasurementDraft = entry.measurement;
+    return prisma.healthMeasurement.create({
+      data: {
+        patientId, kind: m.kind, unit: m.unit, measuredAt: when, source, channel, recordedByUserId: userId,
+        ...(m.kind === "BLOOD_PRESSURE" ? { systolic: m.systolic, diastolic: m.diastolic } : { value: m.value }),
+        ...(m.kind === "GLUCOSE" ? { context: m.context } : {}),
+      },
+    });
+  }
+  const { RED_FLAG_CODES } = await import("@/lib/health-diary");
+  return prisma.symptomEntry.create({
+    data: { patientId, codes: entry.codes.join(","), description: entry.description, redFlag: entry.codes.some((c) => RED_FLAG_CODES.includes(c)), notedAt: when, source, channel, recordedByUserId: userId },
+  });
+}

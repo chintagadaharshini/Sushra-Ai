@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, ChevronRight, FileHeart, FlaskConical, HeartHandshake, Pill, Stethoscope, ScanLine, NotebookPen, Search, ShieldCheck, UserRound } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronRight, FileHeart, FileUp, FlaskConical, HeartHandshake, Pill, Stethoscope, ScanLine, NotebookPen, Search, ShieldCheck, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/field";
@@ -59,6 +59,7 @@ function RecordsInner() {
     <div>
       <PageHeader title="My health records" subtitle={<>Newest first. Every record shows who created it — your lab, your doctor, your ASHA worker or you.</>}>
         <TryCommand cmd="Open the latest one" />
+        <Link href="/records/upload" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-600 px-4 font-semibold text-white hover:bg-brand-700"><FileUp className="size-4" aria-hidden />Upload a report</Link>
       </PageHeader>
 
       <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-soft md:flex-row md:items-center">

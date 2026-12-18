@@ -43,6 +43,8 @@ const UI: Record<string, Record<Lang, string>> = {
   "awaiting-confirmation": { en: "Waiting for your yes or no", hi: "आपके हाँ या नहीं का इंतज़ार", te: "మీ అవును/వద్దు కోసం ఎదురుచూస్తున్నాను" },
   "awaiting-choice": { en: "Waiting for your choice", hi: "आपके चुनाव का इंतज़ार", te: "మీ ఎంపిక కోసం ఎదురుచూస్తున్నాను" },
   yes: { en: "Yes, change it", hi: "हाँ, बदलें", te: "అవును, మార్చండి" },
+  yesSave: { en: "Yes, save", hi: "हाँ, सेव करें", te: "అవును, సేవ్ చేయండి" },
+  activePatient: { en: "Active patient", hi: "चुना गया मरीज़", te: "ఎంపిక చేసిన రోగి" },
   no: { en: "No, cancel", hi: "नहीं, रद्द करें", te: "వద్దు, రద్దు" },
   proposed: { en: "Proposed change", hi: "प्रस्तावित बदलाव", te: "ప్రతిపాదిత మార్పు" },
   unsupported: {
@@ -66,7 +68,7 @@ const UI: Record<string, Record<Lang, string>> = {
     hi: "Sarvam आवाज़ सेवा चालू हो रही है (कुछ देर निष्क्रिय रहने पर एक मिनट तक)…",
     te: "Sarvam వాయిస్ సేవ ప్రారంభమవుతోంది (కొంతసేపు ఖాళీగా ఉంటే ఒక నిమిషం వరకు)…",
   },
-  privacy: { en: "Mic is only on while the green indicator shows. Audio is not recorded or stored.", hi: "हरा संकेत दिखने पर ही माइक चालू है। आवाज़ रिकॉर्ड या सेव नहीं होती।", te: "ఆకుపచ్చ సూచిక కనిపించినప్పుడే మైక్ ఆన్. ఆడియో రికార్డ్ లేదా సేవ్ కాదు." },
+  privacy: { en: "Mic is only on while the blue indicator shows. Audio is not recorded or stored.", hi: "नीला संकेत दिखने पर ही माइक चालू है। आवाज़ रिकॉर्ड या सेव नहीं होती।", te: "నీలం రంగు సూచిక కనిపించినప్పుడే మైక్ ఆన్. ఆడియో రికార్డ్ లేదా సేవ్ కాదు." },
 };
 
 /** Plain-language explanation of a Studio connection failure (the raw reason is shown beside it). */
@@ -86,7 +88,7 @@ function Orb({ size = 44, active = false }: { size?: number; active?: boolean })
       style={{
         width: size,
         height: size,
-        background: "radial-gradient(circle at 32% 28%, #ecfdf7 0%, #6ee5bd 38%, #12b386 70%, #0a755b 100%)",
+        background: "radial-gradient(circle at 32% 28%, #eff6ff 0%, #93c5fd 38%, #3478ed 70%, #1246a8 100%)",
         boxShadow: "0 8px 22px -6px rgb(18 179 134 / .55), inset 0 -4px 10px rgb(10 76 62 / .35)",
       }}
     />
@@ -103,7 +105,7 @@ function VoicePills({ level, active }: { level: number; active: boolean }) {
       {heights.map((h, i) => (
         <motion.span
           key={i}
-          className="relative w-12 rounded-full bg-gradient-to-b from-brand-300 via-brand-400 to-brand-500 shadow-[0_0_30px_rgb(52_209_160/.55)]"
+          className="relative w-12 rounded-full bg-gradient-to-b from-brand-300 via-brand-400 to-brand-500 shadow-[0_0_30px_rgb(59_130_246/.55)]"
           animate={{ height: `${Math.max(28, Math.min(150, h * 150))}px` }}
           transition={{ type: "spring", stiffness: 260, damping: 18 }}
         />
@@ -170,13 +172,20 @@ function MessageBubble({ m, onChoose, onConfirm, lang }: { m: ChatMessage; onCho
         {p?.kind === "confirm" && !m.resolved && (
           <div className="mt-2.5 rounded-xl border border-brand-200 bg-brand-50 p-3">
             <p className="text-xs font-bold uppercase tracking-wide text-brand-800">{UI.proposed[lang]}</p>
-            <p className="mt-1 text-sm">
-              <span className="font-semibold capitalize">{p.displayField}</span>:{" "}
-              {p.previousDisplay && <><span className="text-muted line-through">{p.previousDisplay}</span> → </>}
-              <span className="font-bold">{p.displayValue}</span>
-            </p>
+            {p.lines?.length ? (
+              <div className="mt-1 text-sm" data-testid="confirm-card">
+                <p className="font-semibold">{p.displayField}</p>
+                <ul className="mt-1 space-y-0.5">{p.lines.map((l) => <li key={l} className="font-bold">{l}</li>)}</ul>
+              </div>
+            ) : (
+              <p className="mt-1 text-sm" data-testid="confirm-card">
+                <span className="font-semibold capitalize">{p.displayField}</span>:{" "}
+                {p.previousDisplay && <><span className="text-muted line-through">{p.previousDisplay}</span> → </>}
+                <span className="font-bold">{p.displayValue}</span>
+              </p>
+            )}
             <div className="mt-2.5 flex gap-2">
-              <button onClick={() => onConfirm(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 cursor-pointer"><Check className="size-4" />{UI.yes[lang]}</button>
+              <button onClick={() => onConfirm(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 cursor-pointer"><Check className="size-4" />{p.visit || p.reminder ? UI.yesSave[lang] : UI.yes[lang]}</button>
               <button onClick={() => onConfirm(false)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-sm font-semibold hover:bg-cream cursor-pointer"><X className="size-4" />{UI.no[lang]}</button>
             </div>
           </div>
@@ -189,6 +198,7 @@ function MessageBubble({ m, onChoose, onConfirm, lang }: { m: ChatMessage; onCho
 export function VoiceAssistant({ userName }: { userName: string }) {
   const { open, setOpen, status, lang, setLang, voiceOn, setVoiceOn, interim, messages, ttsNotice, setTtsNotice, clearConversation, resolveMessage } = useAssistant();
   const engine = useAssistantEngine();
+  const activePatient = useAssistant((s) => s.ctx.activePatient);
   const [text, setText] = useState("");
   const [supported, setSupported] = useState<boolean | null>(null);
   const [mode, setMode] = useState<"browser" | "studio">("browser");
@@ -265,7 +275,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
             aria-label="Open voice assistant"
             className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-full bg-ink py-2 pl-2 pr-5 text-white shadow-glow hover:bg-ink-soft sm:bottom-7 sm:right-7 cursor-pointer"
           >
-            <span className="grid size-14 place-items-center rounded-full bg-gradient-to-br from-brand-300 to-brand-600">
+            <span className="grid size-14 place-items-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800">
               <Mic className="size-7" aria-hidden />
             </span>
             <span className="hidden text-left sm:block">
@@ -292,7 +302,14 @@ export function VoiceAssistant({ userName }: { userName: string }) {
             <div className="border-b border-line/70 px-4 pb-2.5 pt-3">
               <div className="flex items-center gap-2.5">
                 <Orb size={34} active={status === "speaking"} />
-                <p className="flex-1 text-[0.95rem] font-extrabold">Sushra AI</p>
+                <p className="min-w-0 flex-1 text-[0.95rem] font-extrabold">
+                  Sushra AI
+                  {activePatient && (
+                    <span className="ml-2 inline-block max-w-[11rem] truncate rounded-md bg-brand-100 px-1.5 py-0.5 align-middle text-[0.7rem] font-bold text-brand-800" data-testid="panel-active-patient" title={UI.activePatient[lang]}>
+                      {activePatient.number ? `#${activePatient.number} ` : ""}{activePatient.name}
+                    </span>
+                  )}
+                </p>
                 <button onClick={() => { setVoiceOn(!voiceOn); if (voiceOn) engine.stopAll(); }} aria-pressed={voiceOn} aria-label={voiceOn ? "Turn spoken replies off" : "Turn spoken replies on"}
                   className="grid size-9 place-items-center rounded-lg hover:bg-cream cursor-pointer" title="Voice replies">
                   {voiceOn ? <Volume2 className="size-4.5" /> : <VolumeX className="size-4.5" />}

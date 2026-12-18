@@ -12,7 +12,7 @@ import { applyDisplayPrefs } from "@/components/app/app-shell";
 import { formRegistry } from "@/lib/voice/form-bridge";
 import { useAssistant } from "@/lib/voice/store";
 import { displayValue } from "@/lib/voice/executor";
-import { CITIES, LANGS, LANG_META, type Lang, type TextScale } from "@/lib/domain";
+import { CITIES, LANGS, LANG_META, professionalVerification, type Lang, type TextScale } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 interface Prefs { preferredLanguage: Lang; city: string; textScale: TextScale; voiceResponses: boolean; highContrast: boolean }
@@ -20,7 +20,7 @@ interface Me {
   user: { email: string; phone: string | null; displayName: string; role: "PATIENT" | "DOCTOR" | "ASHA" };
   profile: { fullName: string; gender: string; yearOfBirth: number; bloodGroup: string | null; healthId: string; phoneMasked: string; state: string; city: string | null } | null;
   doctorProfile: { fullName: string; registrationNumber: string; specialization: string; facilityName: string; city: string; verificationStatus: string } | null;
-  ashaProfile: { fullName: string; ashaId: string; village: string; district: string; phcName: string } | null;
+  ashaProfile: { fullName: string; ashaId: string; village: string; district: string; phcName: string; verificationStatus: string } | null;
   preferences: Prefs;
 }
 
@@ -48,7 +48,7 @@ function ProfileDetails({ me }: { me: Me }) {
     return (
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-[0.95rem]">
         <Row k="Name" v={<b>{d.fullName}</b>} />
-        <Row k="Registration" v={<>{d.registrationNumber} <Badge tone={d.verificationStatus === "VERIFIED" ? "brand" : "warn"} className="ml-1">{d.verificationStatus === "VERIFIED" ? "Verified" : "Verification pending"}</Badge></>} />
+        <Row k="Registration" v={<>{d.registrationNumber} <Badge tone={professionalVerification(d.verificationStatus).tone} className="ml-1">{professionalVerification(d.verificationStatus).label}</Badge></>} />
         <Row k="Specialization" v={d.specialization} />
         <Row k="Hospital / clinic" v={d.facilityName} />
         <Row k="City" v={d.city} />
@@ -60,7 +60,7 @@ function ProfileDetails({ me }: { me: Me }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-[0.95rem]">
       <Row k="Name" v={<b>{a.fullName}</b>} />
-      <Row k="ASHA ID" v={a.ashaId} />
+      <Row k="ASHA ID" v={<>{a.ashaId} <Badge tone={professionalVerification(a.verificationStatus).tone} className="ml-1">{professionalVerification(a.verificationStatus).label}</Badge></>} />
       <Row k="Village / ward" v={a.village} />
       <Row k="District" v={a.district} />
       <Row k="PHC" v={a.phcName} />
@@ -176,7 +176,7 @@ export default function ProfilePage() {
                 <div role="radiogroup" aria-labelledby="p-lang" className="grid grid-cols-3 gap-2">
                   {LANGS.map((l) => (
                     <button type="button" role="radio" aria-checked={form.preferredLanguage === l} key={l} onClick={() => setForm({ ...form, preferredLanguage: l })}
-                      className={cn("h-14 rounded-xl border text-base font-bold cursor-pointer", form.preferredLanguage === l ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-cream")}>
+                      className={cn("h-14 rounded-xl border text-base font-bold cursor-pointer", form.preferredLanguage === l ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-white hover:bg-cream")}>
                       {LANG_META[l].native}
                     </button>
                   ))}

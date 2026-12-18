@@ -4,10 +4,21 @@ import { login } from "./helpers";
 const unique = () => Date.now().toString().slice(-8);
 
 async function say(page: Page, text: string) {
-  if (!(await page.getByRole("dialog", { name: "Voice assistant" }).isVisible())) await page.getByRole("button", { name: "Open voice assistant" }).click();
+  // The panel opens/closes with an animation and auto-minimises when a page form takes focus. Type only
+  // once the input is visible, then confirm the command arrived (one resend if the panel was mid-animation).
   const box = page.getByLabel("Type a command for the assistant");
-  await box.fill(text);
-  await box.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Voice assistant" });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!(await box.isVisible())) await page.getByRole("button", { name: "Open voice assistant" }).click();
+    await expect(box).toBeVisible();
+    // The panel can still close between "visible" and typing (late re-render after a page refresh): retry.
+    const typed = await box.fill(text, { timeout: 3000 }).then(() => box.press("Enter", { timeout: 3000 })).then(() => true, () => false);
+    if (!typed) continue;
+    // isVisible() does not wait, so use an expect with a timeout to detect delivery.
+    const arrived = await expect(panel.getByText(text, { exact: true }).first()).toBeVisible({ timeout: 4000 }).then(() => true, () => false);
+    if (arrived) return;
+  }
+  await expect(panel.getByText(text, { exact: true }).first()).toBeVisible();
 }
 
 test("wrong role tab gives a clear message", async ({ page }) => {
@@ -52,7 +63,7 @@ test("new doctor registers with pending verification", async ({ page }) => {
   await page.getByLabel("Confirm password").fill("Health2026");
   await page.getByRole("button", { name: "Register as Doctor" }).click();
   await page.waitForURL("**/dashboard");
-  await expect(page.getByText(/verification pending/)).toBeVisible();
+  await expect(page.getByTestId("verification-badge")).toContainText(/verification pending/i);
   await expect(page.getByText(/No patients have shared/)).toBeVisible();
 });
 
@@ -66,7 +77,7 @@ test("doctor sees a consenting patient, opens a report and adds a note", async (
   await page.getByLabel("Reason for visit").fill("Review of blood tests");
   await page.getByLabel("Plan (one item per line)").fill("Continue iron supplement");
   await page.getByRole("button", { name: "Save note" }).click();
-  await expect(page.getByRole("status")).toContainText("Saved to Lakshmi Devi Konda");
+  await expect(page.getByRole("status").filter({ hasText: "Saved to Lakshmi Devi Konda" })).toContainText("Saved to Lakshmi Devi Konda");
   const newNote = page.getByRole("link", { name: /General Medicine Consultation(?! Summary)/ });
   await expect(newNote.first()).toBeVisible();
   await newNote.first().click();
@@ -98,7 +109,7 @@ test("ASHA registers a patient (with consent) and records a home visit", async (
   await page.getByLabel("BP — lower").fill("90");
   await page.getByLabel("Notes").fill("Advised PHC visit for BP check");
   await page.getByRole("button", { name: "Save visit" }).click();
-  await expect(page.getByRole("status")).toContainText("Home visit saved");
+  await expect(page.getByRole("status").filter({ hasText: "Home visit saved" })).toBeVisible();
   // the new patient can sign in with mobile + temporary password and sees the visit
   await page.context().clearCookies();
   await login(page, `95${n}`, "Patient", temp);

@@ -8,3 +8,18 @@ export async function login(page: Page, identifier = "lakshmi@sushra.in", role: 
   await page.getByRole("button", { name: /^Sign in as/ }).click();
   await page.waitForURL("**/dashboard");
 }
+
+/** Types a command into the assistant (same pipeline as recognised speech) and waits until it arrives. */
+export async function say(page: Page, text: string) {
+  const box = page.getByLabel("Type a command for the assistant");
+  const panel = page.getByRole("dialog", { name: "Voice assistant" });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!(await box.isVisible())) await page.getByRole("button", { name: "Open voice assistant" }).click();
+    await box.waitFor({ state: "visible" });
+    const typed = await box.fill(text, { timeout: 3000 }).then(() => box.press("Enter", { timeout: 3000 })).then(() => true, () => false);
+    if (!typed) continue;
+    const arrived = await panel.getByText(text, { exact: true }).first().waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false);
+    if (arrived) return;
+  }
+  await panel.getByText(text, { exact: true }).first().waitFor({ state: "visible" });
+}

@@ -1,12 +1,12 @@
 // Role-based access against the seeded database: patients, doctors, ASHA workers.
 import { beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { activeCareConsent, canViewPatient, listCarePatients } from "@/server/care";
 import { ashaVisitSchema, assistedPatientSchema, doctorNoteSchema, registerSchema } from "@/lib/domain";
 import { consultationExplain, homeVisitExplain } from "@/lib/care-notes";
 
-const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: "file:./test.db" }) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 let doctorId = "", ashaId = "", lakshmi = "", ravi = "";
 
 beforeAll(async () => {
@@ -19,7 +19,16 @@ beforeAll(async () => {
 describe("consent-based care access", () => {
   it("doctor and ASHA see only patients who shared with them", async () => {
     expect((await listCarePatients(doctorId)).map((p) => p.patientId)).toEqual([lakshmi]);
-    expect((await listCarePatients(ashaId)).map((p) => p.patientId)).toEqual([lakshmi]);
+    // Padma: Lakshmi plus the 25-patient ASHA workspace, numbered in a stable order; never the revoked one.
+    const padmaList = await listCarePatients(ashaId);
+    expect(padmaList[0]).toMatchObject({ patientId: lakshmi, number: 1 });
+    expect(padmaList.map((p) => p.number)).toEqual(Array.from({ length: 26 }, (_, i) => i + 1));
+    expect(padmaList.map((p) => p.patientId)).not.toContain("ws-padma-pat-26");
+    expect(padmaList.map((p) => p.patientId)).not.toContain(ravi);
+    expect(await canViewPatient({ id: ashaId, role: "ASHA", profile: null }, "ws-padma-pat-26")).toBe(false);
+    // Search keeps the full-list number ("select patient 20" means the same patient when filtered)
+    const twenty = padmaList[19];
+    expect((await listCarePatients(ashaId, twenty.fullName)).map((p) => p.number)).toEqual([20]);
     expect(await canViewPatient({ id: doctorId, role: "DOCTOR", profile: null }, lakshmi)).toBe(true);
     expect(await canViewPatient({ id: doctorId, role: "DOCTOR", profile: null }, ravi)).toBe(false);
   });

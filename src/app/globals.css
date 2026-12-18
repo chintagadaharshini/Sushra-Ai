@@ -4,36 +4,36 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans Variable", "Noto Sans Telugu", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
-  --color-ink: #0e2338;
-  --color-ink-soft: #2f4357;
-  --color-muted: #5b6b7b;
-  --color-canvas: #faf8f4;
-  --color-cream: #f4f1ea;
-  --color-line: #e7e2d9;
-  --color-brand-50: #ecfdf7;
-  --color-brand-100: #d1faeb;
-  --color-brand-200: #a6f2d6;
-  --color-brand-300: #6ee5bd;
-  --color-brand-400: #34d1a0;
-  --color-brand-500: #12b386;
-  --color-brand-600: #0a936f;
-  --color-brand-700: #0a755b;
-  --color-brand-800: #0b5d4a;
-  --color-brand-900: #0a4c3e;
+  --color-ink: #102b52;
+  --color-ink-soft: #304a6b;
+  --color-muted: #526582;
+  --color-canvas: #f5f9ff;
+  --color-cream: #eaf2ff;
+  --color-line: #cfddf0;
+  --color-brand-50: #eff6ff;
+  --color-brand-100: #dbeafe;
+  --color-brand-200: #bfdbfe;
+  --color-brand-300: #93c5fd;
+  --color-brand-400: #60a5fa;
+  --color-brand-500: #3478ed;
+  --color-brand-600: #1559d1;
+  --color-brand-700: #1246a8;
+  --color-brand-800: #163d88;
+  --color-brand-900: #102f69;
   --color-good: #0a755b;
   --color-warn: #a15c07;
   --color-bad: #b4232a;
   --shadow-soft: 0 1px 2px rgb(14 35 56 / 0.04), 0 8px 24px -12px rgb(14 35 56 / 0.12);
-  --shadow-glow: 0 0 0 6px rgb(52 209 160 / 0.15), 0 12px 32px -8px rgb(10 147 111 / 0.45);
+  --shadow-glow: 0 0 0 6px rgb(59 130 246 / 0.15), 0 12px 32px -8px rgb(21 89 209 / 0.45);
   --animate-pulse-ring: pulse-ring 1.6s ease-out infinite;
   --animate-flash: flash 1.8s ease-out 1;
   @keyframes pulse-ring {
-    0% { box-shadow: 0 0 0 0 rgb(52 209 160 / 0.55); }
-    100% { box-shadow: 0 0 0 22px rgb(52 209 160 / 0); }
+    0% { box-shadow: 0 0 0 0 rgb(59 130 246 / 0.55); }
+    100% { box-shadow: 0 0 0 22px rgb(59 130 246 / 0); }
   }
   @keyframes flash {
-    0%, 30% { box-shadow: 0 0 0 4px rgb(52 209 160 / 0.6); background-color: rgb(209 250 235); }
-    100% { box-shadow: 0 0 0 0 rgb(52 209 160 / 0); }
+    0%, 30% { box-shadow: 0 0 0 4px rgb(59 130 246 / 0.6); background-color: rgb(219 234 254); }
+    100% { box-shadow: 0 0 0 0 rgb(59 130 246 / 0); }
   }
 }
 
@@ -44,11 +44,11 @@ html[data-text-scale="xlarge"] { font-size: 20px; }
 /* High-contrast mode: darker secondary text, stronger borders */
 html[data-contrast="high"] {
   --color-muted: #1c2b3a;
-  --color-ink-soft: #0e2338;
-  --color-line: #0e2338;
+  --color-ink-soft: #102b52;
+  --color-line: #102b52;
   --color-canvas: #ffffff;
-  --color-brand-600: #06614a;
-  --color-brand-700: #054d3b;
+  --color-brand-600: #103f9d;
+  --color-brand-700: #0c307b;
 }
 
 body { font-feature-settings: "ss01"; -webkit-font-smoothing: antialiased; line-height: 1.55; }

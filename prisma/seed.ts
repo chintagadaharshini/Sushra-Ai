@@ -1,16 +1,23 @@
 // Seeds sample accounts and records. All people, IDs and facilities are fictional.
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/server/crypto";
+import { seedAshaWorkspace } from "./seed-asha-workspace";
 
 export const SEED_PASSWORD = "Sushra@123";
 
-export async function seed(url = process.env.DATABASE_URL ?? "file:./dev.db") {
-  const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url }) });
+export async function seed(url = process.env.DATABASE_URL) {
+  if (!url) throw new Error("DATABASE_URL is not set");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
   try {
     // Wipe in dependency order (seed database only)
     await prisma.auditEvent.deleteMany();
+    await prisma.reminder.deleteMany();
+    await prisma.careTaskEvent.deleteMany();
+    await prisma.careTask.deleteMany();
+    await prisma.healthMeasurement.deleteMany();
+    await prisma.symptomEntry.deleteMany();
     await prisma.doctorProfile.deleteMany();
     await prisma.ashaProfile.deleteMany();
     await prisma.consentRecord.deleteMany();
@@ -280,7 +287,7 @@ export async function seed(url = process.env.DATABASE_URL ?? "file:./dev.db") {
       data: {
         id: "demo-doctor-srinivas",
         role: "DOCTOR", email: "dr.srinivas@sushra.in", phone: "9000000003", displayName: "Dr. Srinivas", passwordHash: hashPassword(SEED_PASSWORD),
-        doctorProfile: { create: { fullName: "Dr. A. Srinivas", registrationNumber: "APMC/2009/45123", specialization: "General Medicine", facilityName: "Krishna River Hospital", city: "Vijayawada", verificationStatus: "VERIFIED" } },
+        doctorProfile: { create: { fullName: "Dr. A. Srinivas", registrationNumber: "APMC/2009/45123", specialization: "General Medicine", facilityName: "Krishna River Hospital", city: "Vijayawada", verificationStatus: "DEMO_VERIFIED" } },
         preferences: { create: { preferredLanguage: "en", city: "Vijayawada" } },
       },
     });
@@ -288,7 +295,7 @@ export async function seed(url = process.env.DATABASE_URL ?? "file:./dev.db") {
       data: {
         id: "demo-asha-padma",
         role: "ASHA", email: "padma.asha@sushra.in", phone: "9000000004", displayName: "Padma", passwordHash: hashPassword(SEED_PASSWORD),
-        ashaProfile: { create: { fullName: "Padma Kumari", ashaId: "AP-NTR-0457", village: "Gollapudi", district: "Vijayawada", phcName: "Gollapudi Primary Health Centre" } },
+        ashaProfile: { create: { fullName: "Padma Kumari", ashaId: "AP-NTR-0457", village: "Gollapudi", district: "Vijayawada", phcName: "Gollapudi Primary Health Centre", verificationStatus: "DEMO_VERIFIED" } },
         preferences: { create: { preferredLanguage: "te", city: "Vijayawada" } },
       },
     });
@@ -316,12 +323,51 @@ export async function seed(url = process.env.DATABASE_URL ?? "file:./dev.db") {
       },
     });
 
+    // Fictional home readings for the health diary / trends demo (patient-reported).
+    const diary = (date: string, d: { kind: string; systolic?: number; diastolic?: number; value?: number; unit: string; context?: string }) => ({
+      patientId: L, measuredAt: new Date(date), source: "PATIENT_REPORTED", channel: "UI", recordedByUserId: lakshmi.id, ...d,
+    });
+    await prisma.healthMeasurement.createMany({
+      data: [
+        diary("2026-10-20T07:30:00+05:30", { kind: "BLOOD_PRESSURE", systolic: 138, diastolic: 88, unit: "mmHg" }),
+        diary("2026-11-03T07:40:00+05:30", { kind: "BLOOD_PRESSURE", systolic: 134, diastolic: 86, unit: "mmHg" }),
+        diary("2026-11-17T07:35:00+05:30", { kind: "BLOOD_PRESSURE", systolic: 130, diastolic: 84, unit: "mmHg" }),
+        diary("2026-10-21T07:00:00+05:30", { kind: "GLUCOSE", value: 128, unit: "mg/dL", context: "FASTING" }),
+        diary("2026-11-04T07:05:00+05:30", { kind: "GLUCOSE", value: 121, unit: "mg/dL", context: "FASTING" }),
+        diary("2026-11-18T06:55:00+05:30", { kind: "GLUCOSE", value: 116, unit: "mg/dL", context: "FASTING" }),
+        diary("2026-10-21T08:00:00+05:30", { kind: "WEIGHT", value: 64.5, unit: "kg" }),
+        diary("2026-11-18T08:00:00+05:30", { kind: "WEIGHT", value: 63.8, unit: "kg" }),
+      ],
+    });
+
+    // Fictional care tasks (dates relative to seeding so "overdue" stays meaningful in a demo).
+    const day = 864e5;
+    const task = async (d: { type: string; title: string; description: string; referralTo?: string; due: number; status: string; assign?: boolean; barrier?: string; barrierNote?: string }) => {
+      const events: { actorUserId: string; actorRole: string; action: string; toStatus: string; createdAt: Date }[] = [{ actorUserId: doctor.id, actorRole: "DOCTOR", action: "CREATED", toStatus: "PENDING", createdAt: new Date(Date.now() - 12 * day) }];
+      if (d.status === "PATIENT_REPORTED_DONE") events.push({ actorUserId: lakshmi.id, actorRole: "PATIENT", action: "PATIENT_REPORTED_DONE", toStatus: d.status, createdAt: new Date(Date.now() - day) });
+      if (d.barrier) events.push({ actorUserId: lakshmi.id, actorRole: "PATIENT", action: "BARRIER_REPORTED", toStatus: d.status, createdAt: new Date(Date.now() - 2 * day) });
+      await prisma.careTask.create({
+        data: {
+          patientId: L, createdByUserId: doctor.id, assignedToUserId: d.assign ? asha.id : null, type: d.type, title: d.title, description: d.description, referralTo: d.referralTo,
+          dueDate: new Date(Date.now() + d.due * day), status: d.status, patientBarrier: d.barrier, barrierNote: d.barrierNote,
+          patientReportedAt: d.status === "PATIENT_REPORTED_DONE" ? new Date(Date.now() - day) : null, createdAt: new Date(Date.now() - 12 * day),
+          events: { create: events },
+        },
+      });
+    };
+    await task({ type: "LAB_TEST", title: "Repeat CBC after iron course", description: "Get a complete blood count done to check haemoglobin after 4 weeks of iron tablets.", due: -3, status: "PENDING", assign: true, barrier: "TRANSPORT", barrierNote: "No bus to the lab on weekdays" });
+    await task({ type: "REFERRAL", title: "Diabetes clinic review", description: "HbA1c 7.1%. Please visit the diabetes clinic for a treatment review.", referralTo: "Diabetology OPD, Krishna River Hospital", due: 10, status: "PENDING", assign: true });
+    await task({ type: "FOLLOW_UP_VISIT", title: "BP check at PHC", description: "Get your blood pressure checked at the PHC and bring your home readings.", due: -1, status: "PATIENT_REPORTED_DONE", assign: true });
+
     await prisma.auditEvent.createMany({
       data: [
         { userId: lakshmi.id, action: "RECORD_ADDED", entity: "HealthRecord", channel: "UI", outcome: "SUCCESS", createdAt: new Date("2026-11-10T20:01:00+05:30") },
         { userId: lakshmi.id, action: "CARE_ACCESS_GRANTED", entity: "ConsentRecord", channel: "UI", outcome: "SUCCESS", createdAt: new Date("2026-11-02T12:00:00+05:30") },
       ],
     });
+
+    // ASHA workspace (25 patients for Padma, visit history, a revoked-consent patient). Idempotent.
+    await seedAshaWorkspace(prisma);
 
     return { lakshmiId: lakshmi.id, raviId: ravi.id, lakshmiPatientId: L, raviPatientId: R, doctorId: doctor.id, ashaId: asha.id };
   } finally {

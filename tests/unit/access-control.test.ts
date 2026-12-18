@@ -1,14 +1,14 @@
 // Runs against a real seeded SQLite database (see tests/setup/global-setup.ts).
 import { beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { localHealthDataProvider } from "@/server/abdm/local-provider";
 import { sandboxHealthDataProvider } from "@/server/abdm/sandbox-provider";
 import { AbdmNotConfiguredError } from "@/server/abdm/types";
 import { signSession, verifySession, hashPassword, verifyPassword } from "@/server/crypto";
 import { preferencePatchSchema, appointmentRequestSchema } from "@/lib/domain";
 
-const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: "file:./test.db" }) });
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 let lakshmi = "", ravi = "";
 
 beforeAll(async () => {

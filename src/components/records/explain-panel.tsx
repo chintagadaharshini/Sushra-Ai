@@ -78,6 +78,7 @@ export function ExplainPanel({ recordId, llmAvailable, isLab }: { recordId: stri
                   <li key={it.testCode} className={cn("rounded-xl border p-3 text-[0.93rem]", it.status === "low" || it.status === "high" ? "border-amber-200 bg-amber-50" : "border-line bg-canvas")}>
                     <p>{it.line}</p>
                     {it.meaning && <p className="mt-1 text-sm text-muted">{it.meaning}</p>}
+                    <p className="mt-1 text-xs text-muted" data-testid="evidence"><span className="font-semibold">Source:</span> {it.evidence}</p>
                   </li>
                 ))}
               </ul>

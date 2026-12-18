@@ -40,7 +40,7 @@ export function LabTable({ results }: { results: LabResultDTO[] }) {
             const Icon = st.icon;
             return (
               <tr key={r.id} className="border-t border-line align-top">
-                <td className="py-3 pr-4 font-semibold">{r.testName}<RangeBar r={r} /></td>
+                <td className="py-3 pr-4 font-semibold">{r.testName}<RangeBar r={r} />{r.sourceText && <span className="mt-1 block text-xs font-normal text-muted" data-testid="source-line">From report: “{r.sourceText}”</span>}</td>
                 <td className="py-3 pr-4 text-lg font-bold">{r.value ?? r.valueText} <span className="text-sm font-normal text-muted">{r.unit}</span></td>
                 <td className="py-3 pr-4 text-sm text-ink-soft">{formatRange(r)}</td>
                 <td className="py-3"><span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ring-1", st.cls)}><Icon className="size-3.5" aria-hidden />{st.label}</span></td>

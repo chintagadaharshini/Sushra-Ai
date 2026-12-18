@@ -27,7 +27,20 @@ export const RECORD_TYPE_LABEL: Record<RecordType, string> = {
 };
 
 /** Human label for where a record came from. */
+/** A consent counts only while GRANTED and not past its expiry (same rule as activeConsentWhere on the server). */
+export function consentIsActive(c: { status: string; expiresAt: Date | string | null }, now: Date = new Date()): boolean {
+  return c.status === "GRANTED" && (c.expiresAt === null || new Date(c.expiresAt) > now);
+}
+
+/** Display state of a professional's identity check. Only VERIFIED means someone actually checked it. */
+export function professionalVerification(status: string): { verified: boolean; label: string; tone: "brand" | "warn" | "neutral" } {
+  if (status === "VERIFIED") return { verified: true, label: "Verified", tone: "brand" };
+  if (status === "DEMO_VERIFIED") return { verified: false, label: "Demo account · fictional registration", tone: "neutral" };
+  return { verified: false, label: "Verification pending", tone: "warn" };
+}
+
 export function sourceLabel(r: { authorType: string; verificationStatus: string }): string {
+  if (r.verificationStatus === "PATIENT_CONFIRMED_UPLOAD") return "Uploaded report · values checked by patient";
   if (r.authorType === "PATIENT") return "Self-reported";
   if (r.authorType === "ASHA") return "Recorded by ASHA worker";
   if (r.authorType === "LABORATORY") return "Issued by laboratory";
@@ -229,6 +242,8 @@ export interface LabResultDTO {
   refLow: number | null;
   refHigh: number | null;
   refText: string | null;
+  /** Uploaded reports: the exact line the value was read from */
+  sourceText?: string | null;
 }
 export interface RecordSummaryDTO {
   id: string;

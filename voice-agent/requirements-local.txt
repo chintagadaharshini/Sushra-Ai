@@ -1,0 +1,4 @@
+-r requirements.txt
+pipecat-ai[whisper,piper]==1.17.0
+sherpa-onnx==2.0.4
+piper-tts==1.9.1

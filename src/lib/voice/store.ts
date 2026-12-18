@@ -3,7 +3,30 @@
 import { create } from "zustand";
 import type { Lang, Role } from "../domain";
 import type { Explanation } from "../explain";
+import type { MeasurementDraft, SymptomCode } from "../health-diary";
 import type { FormField } from "./intents";
+import type { VisitDraft } from "./visit";
+
+/** The patient the care-team member is working with (chosen by voice or by opening their page). */
+export interface ActivePatient {
+  id: string;
+  name: string;
+  number?: number;
+}
+
+/** A visit confirmed on screen is saved for exactly this patient (never re-targeted). */
+export interface PendingVisit {
+  patientId: string;
+  patientName: string;
+  draft: VisitDraft;
+}
+export interface PendingReminder {
+  title: string;
+  /** ISO instant */
+  dueAt: string;
+  patientId?: string;
+  patientName?: string;
+}
 
 export type AssistantStatus = "idle" | "listening" | "processing" | "speaking" | "awaiting-confirmation" | "awaiting-choice";
 
@@ -13,18 +36,32 @@ export interface ChoiceOption {
   sublabel?: string;
 }
 
+/** A health-diary entry awaiting the patient's confirmation (values parsed from their own words). */
+export type DiaryEntry =
+  | { type: "measurement"; measurement: MeasurementDraft }
+  | { type: "symptom"; codes: SymptomCode[]; description: string };
+
 export interface PendingConfirm {
   kind: "confirm";
-  formId: "preferences" | "appointment-request";
-  field: FormField;
-  value: string | boolean;
+  /** Form change (preferences / appointment request)… */
+  formId?: "preferences" | "appointment-request";
+  field?: FormField;
+  value?: string | boolean;
+  /** …or a health-diary entry to save… */
+  diary?: DiaryEntry;
+  /** …or an ASHA home visit… */
+  visit?: PendingVisit;
+  /** …or a reminder. */
+  reminder?: PendingReminder;
+  /** Extra lines shown on the confirmation card (one per value). */
+  lines?: string[];
   displayField: string;
   displayValue: string;
   previousDisplay?: string;
 }
 export interface PendingChoice {
   kind: "choose";
-  purpose: "open" | "explain";
+  purpose: "open" | "explain" | "patient";
   options: ChoiceOption[];
   explainLang?: Lang;
 }
@@ -49,6 +86,11 @@ export interface ConversationContext {
   /** The record the user most recently opened (UI click or voice). */
   selectedRecordId?: string;
   pending?: Pending;
+  activePatient?: ActivePatient;
+  /** Partial visit waiting for missing values; bound to one patient and cleared when she changes. */
+  visitDraft?: PendingVisit;
+  /** Partial reminder waiting for a time. */
+  reminderDraft?: { date?: string; title?: string; patientId?: string; patientName?: string };
 }
 
 interface AssistantState {

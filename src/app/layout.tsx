@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: "Manage your health records, reports and care by voice in Telugu, Hindi and English. For patients, doctors and ASHA workers.",
 };
 
-export const viewport: Viewport = { themeColor: "#0e2338", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#1559d1", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

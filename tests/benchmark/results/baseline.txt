@@ -1,0 +1,36 @@
+R1 voice benchmark
+lang  intent-acc          slot-acc
+en    4/14 28.6%          0/22 0.0%
+te    4/13 30.8%          0/19 0.0%
+hi    4/13 30.8%          0/19 0.0%
+ALL   12/40 30.0%         0/60 0.0%
+
+Failures:
+  en-03 [SELECT_PATIENT → UNKNOWN] patientNumber: want 20 got undefined
+  en-04 [SELECT_PATIENT → UNKNOWN] patientNumber: want 7 got undefined
+  en-05 [SELECT_PATIENT → UNKNOWN] patientQuery: want anjali got undefined
+  en-06 [ADD_VISIT → LOG_HEALTH_ENTRY] systolic: want 130 got undefined; diastolic: want 85 got undefined; weightKg: want 62 got undefined; glucose: want 140 got undefined
+  en-07 [ADD_VISIT → LOG_HEALTH_ENTRY] systolic: want 124 got undefined; diastolic: want 80 got undefined; hasNotes: want true got undefined
+  en-08 [ADD_VISIT → LOG_HEALTH_ENTRY] weightKg: want 58 got undefined
+  en-09 [ADD_VISIT → LOG_HEALTH_ENTRY] glucose: want 180 got undefined; hasNotes: want true got undefined
+  en-10 [SET_REMINDER → LOG_HEALTH_ENTRY] dayOffset: want 1 got undefined; time: want 10:00 got undefined; hasTitle: want true got undefined
+  en-11 [SET_REMINDER → OPEN_APPOINTMENTS] dayOffset: want 2 got undefined; time: want 16:30 got undefined; hasTitle: want true got undefined
+  en-12 [SET_REMINDER → UNKNOWN] dayOffset: want 0 got undefined; time: want 18:00 got undefined; hasTitle: want true got undefined
+  te-03 [SELECT_PATIENT → OPEN_PATIENTS] patientNumber: want 20 got undefined
+  te-04 [SELECT_PATIENT → OPEN_PATIENTS] patientNumber: want 5 got undefined
+  te-05 [ADD_VISIT → LOG_HEALTH_ENTRY] systolic: want 130 got undefined; diastolic: want 85 got undefined; weightKg: want 60 got undefined
+  te-06 [ADD_VISIT → LOG_HEALTH_ENTRY] glucose: want 150 got undefined
+  te-07 [ADD_VISIT → LOG_HEALTH_ENTRY] systolic: want 140 got undefined; diastolic: want 90 got undefined; hasNotes: want true got undefined
+  te-08 [ADD_VISIT → LOG_HEALTH_ENTRY] weightKg: want 55 got undefined
+  te-09 [SET_REMINDER → LOG_HEALTH_ENTRY] dayOffset: want 1 got undefined; time: want 09:00 got undefined; hasTitle: want true got undefined
+  te-10 [SET_REMINDER → OPEN_CARE_PLAN] dayOffset: want 2 got undefined; time: want 17:00 got undefined; hasTitle: want true got undefined
+  te-11 [SET_REMINDER → UNKNOWN] dayOffset: want 0 got undefined; time: want 15:00 got undefined; hasTitle: want true got undefined
+  hi-03 [SELECT_PATIENT → OPEN_PATIENTS] patientNumber: want 12 got undefined
+  hi-04 [SELECT_PATIENT → OPEN_PATIENTS] patientNumber: want 20 got undefined
+  hi-05 [SELECT_PATIENT → OPEN_PATIENTS] patientQuery: want सुनीता got undefined
+  hi-06 [ADD_VISIT → LOG_HEALTH_ENTRY] systolic: want 120 got undefined; diastolic: want 80 got undefined; weightKg: want 65 got undefined
+  hi-07 [ADD_VISIT → LOG_HEALTH_ENTRY] glucose: want 160 got undefined
+  hi-08 [ADD_VISIT → LOG_HEALTH_ENTRY] systolic: want 150 got undefined; diastolic: want 95 got undefined; hasNotes: want true got undefined
+  hi-09 [SET_REMINDER → LOG_HEALTH_ENTRY] dayOffset: want 1 got undefined; time: want 10:00 got undefined; hasTitle: want true got undefined
+  hi-10 [SET_REMINDER → OPEN_CARE_PLAN] dayOffset: want 2 got undefined; time: want 18:00 got undefined; hasTitle: want true got undefined
+  hi-11 [SET_REMINDER → UNKNOWN] dayOffset: want 0 got undefined; time: want 14:00 got undefined; hasTitle: want true got undefined
