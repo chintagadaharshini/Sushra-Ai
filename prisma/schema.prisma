@@ -26,6 +26,7 @@ model User {
   ashaProfile   AshaProfile?
   preferences   UserPreference?
   auditEvents  AuditEvent[]
+  reminders    Reminder[]
 }
 
 /// Patient-reported / demographic information. Never holds Aadhaar, OTPs or ABHA credentials.
@@ -54,6 +55,7 @@ model PatientProfile {
   symptoms         SymptomEntry[]
   careTasks        CareTask[]
   uploads          ReportUpload[]
+  reminders        Reminder[]
 }
 
 /// Self-declared registration number; verification against the medical council is pending.
@@ -349,4 +351,26 @@ model ReportUpload {
   createdAt        DateTime       @default(now())
 
   @@unique([patientId, sha256])
+}
+
+/// A personal reminder for the signed-in user (e.g. an ASHA worker's follow-up), optionally about
+/// one patient she may currently see. Shown in the app only — no SMS / push / email is sent.
+model Reminder {
+  id          String          @id @default(cuid())
+  ownerUserId String
+  owner       User            @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  patientId   String?
+  patient     PatientProfile? @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  title       String
+  /// Absolute instant; entered and displayed in Asia/Kolkata
+  dueAt       DateTime
+  /// PENDING | DONE | CANCELLED
+  status      String          @default("PENDING")
+  /// UI | VOICE
+  channel     String          @default("UI")
+  completedAt DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([ownerUserId, status, dueAt])
 }
