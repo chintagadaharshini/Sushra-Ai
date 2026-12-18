@@ -176,7 +176,7 @@ export default function ProfilePage() {
                 <div role="radiogroup" aria-labelledby="p-lang" className="grid grid-cols-3 gap-2">
                   {LANGS.map((l) => (
                     <button type="button" role="radio" aria-checked={form.preferredLanguage === l} key={l} onClick={() => setForm({ ...form, preferredLanguage: l })}
-                      className={cn("h-14 rounded-xl border text-base font-bold cursor-pointer", form.preferredLanguage === l ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-cream")}>
+                      className={cn("h-14 rounded-xl border text-base font-bold cursor-pointer", form.preferredLanguage === l ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-white hover:bg-cream")}>
                       {LANG_META[l].native}
                     </button>
                   ))}

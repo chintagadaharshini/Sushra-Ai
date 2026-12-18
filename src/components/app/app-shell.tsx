@@ -104,7 +104,7 @@ export function AppShell({ user, prefs, children }: { user: { displayName: strin
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex items-center gap-3 rounded-xl px-3.5 py-3 text-[0.95rem] font-semibold transition-colors",
-              active ? "bg-ink text-white shadow-soft" : "text-ink-soft hover:bg-cream",
+              active ? "bg-brand-600 text-white shadow-soft" : "text-ink-soft hover:bg-cream",
             )}
           >
             <Icon className="size-5" aria-hidden />
@@ -176,7 +176,7 @@ export function AppShell({ user, prefs, children }: { user: { displayName: strin
                     onClick={() => setLang(l)}
                     aria-pressed={lang === l}
                     title={LANG_META[l].label}
-                    className={cn("h-9 min-w-11 rounded-lg px-2 text-sm font-bold cursor-pointer", lang === l ? "bg-ink text-white" : "text-ink-soft hover:bg-cream")}
+                    className={cn("h-9 min-w-11 rounded-lg px-2 text-sm font-bold cursor-pointer", lang === l ? "bg-brand-600 text-white" : "text-ink-soft hover:bg-cream")}
                   >
                     {LANG_META[l].short}
                   </button>
