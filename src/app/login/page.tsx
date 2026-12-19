@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Loader2, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/app/logo";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { ROLE_LABEL, type AccountRole, type Role } from "@/lib/domain";
 export default function LoginPage() {
   const router = useRouter();
   const [role, setRole] = useState<AccountRole>("PATIENT");
+  useEffect(() => { if (location.search === "?share=1") setRole("DOCTOR"); }, []);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,6 +25,10 @@ export default function LoginPage() {
     setError(null);
     const res = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier, password, role }) });
     if (res.ok) {
+      if (role === "DOCTOR" && location.search === "?share=1" && /^#[A-Za-z0-9_-]{43}$/.test(location.hash)) {
+        location.replace("/share" + location.hash);
+        return;
+      }
       router.push("/dashboard");
       router.refresh();
     } else {

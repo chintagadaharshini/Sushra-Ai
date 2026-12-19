@@ -1,4 +1,6 @@
 // Seeds sample accounts and records. All people, IDs and facilities are fictional.
+import { seal } from "../src/server/record-cipher";
+import { encryptedClient } from "../src/server/encrypted-client";
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -9,25 +11,30 @@ export const SEED_PASSWORD = "Sushra@123";
 
 export async function seed(url = process.env.DATABASE_URL) {
   if (!url) throw new Error("DATABASE_URL is not set");
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  seal("key check", "check");
+  const prisma = encryptedClient(new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) }));
   try {
-    // Wipe in dependency order (seed database only)
-    await prisma.auditEvent.deleteMany();
-    await prisma.reminder.deleteMany();
-    await prisma.careTaskEvent.deleteMany();
-    await prisma.careTask.deleteMany();
-    await prisma.healthMeasurement.deleteMany();
-    await prisma.symptomEntry.deleteMany();
-    await prisma.doctorProfile.deleteMany();
-    await prisma.ashaProfile.deleteMany();
-    await prisma.consentRecord.deleteMany();
-    await prisma.appointment.deleteMany();
-    await prisma.labResult.deleteMany();
-    await prisma.healthRecord.deleteMany();
-    await prisma.facility.deleteMany();
-    await prisma.userPreference.deleteMany();
-    await prisma.patientProfile.deleteMany();
-    await prisma.user.deleteMany();
+    if (!process.argv.includes("--empty-only")) {
+      // Wipe in dependency order (seed database only)
+      await prisma.consentLog.deleteMany();
+      await prisma.shareLink.deleteMany();
+      await prisma.auditEvent.deleteMany();
+      await prisma.reminder.deleteMany();
+      await prisma.careTaskEvent.deleteMany();
+      await prisma.careTask.deleteMany();
+      await prisma.healthMeasurement.deleteMany();
+      await prisma.symptomEntry.deleteMany();
+      await prisma.doctorProfile.deleteMany();
+      await prisma.ashaProfile.deleteMany();
+      await prisma.consentRecord.deleteMany();
+      await prisma.appointment.deleteMany();
+      await prisma.labResult.deleteMany();
+      await prisma.healthRecord.deleteMany();
+      await prisma.facility.deleteMany();
+      await prisma.userPreference.deleteMany();
+      await prisma.patientProfile.deleteMany();
+      await prisma.user.deleteMany();
+    }
 
     // ---------- Facilities (fictional names) ----------
     const F = (name: string, facilityType: string, ownership: string, city: string, state: string, address: string, services: string, openHours = "Mon–Sat, 9:00–17:00") => ({

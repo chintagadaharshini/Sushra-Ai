@@ -132,6 +132,7 @@ model HealthRecord {
 }
 
 model LabResult {
+  encryptedValue String?
   id        String  @id @default(cuid())
   recordId  String
   record    HealthRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
@@ -373,4 +374,35 @@ model Reminder {
   updatedAt   DateTime        @updatedAt
 
   @@index([ownerUserId, status, dueAt])
+}
+
+model ShareLink {
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique
+  patientId   String
+  createdById String
+  recordIds   String[]
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  logs        ConsentLog[]
+
+  @@index([patientId, createdAt])
+}
+
+model ConsentLog {
+  id          String    @id @default(cuid())
+  shareLinkId String?
+  // Unknown tokens have no owner. Never attach these events to a patient.
+  patientId   String?
+  event       String
+  viewerId    String?
+  viewerRole  String?
+  viewerName  String?
+  recordIds   String[]  @default([])
+  at          DateTime  @default(now())
+  shareLink   ShareLink? @relation(fields: [shareLinkId], references: [id])
+
+  @@index([patientId, at])
+  @@index([shareLinkId])
 }

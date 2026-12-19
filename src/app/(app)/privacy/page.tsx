@@ -1,4 +1,5 @@
 "use client";
+import { TemporarySharing } from "@/components/temporary-sharing";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BadgeCheck, ExternalLink, HeartHandshake, Mic, Search, ServerCog, ShieldCheck, ShieldOff, Sparkles, Stethoscope, UserPlus } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
@@ -168,6 +169,7 @@ export default function PrivacyPage() {
   return (
     <div>
       <PageHeader title={role === "PATIENT" ? "Privacy & sharing" : "Privacy"} subtitle={role === "PATIENT" ? "Decide who can see your health records, and how your data is handled." : "How patient data and voice are handled in your workspace."} />
+      {role === "PATIENT" && <TemporarySharing />}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {role === "PATIENT" && <CareTeamSharing consents={consents} reload={load} />}
         {role !== "PATIENT" && (

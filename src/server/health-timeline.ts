@@ -122,7 +122,7 @@ export async function buildTrends(patientId: string, f: { from?: Date; to?: Date
   const dateRange = (field: string) => (f.from || f.to ? { [field]: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {});
   const [labs, measurements] = await Promise.all([
     prisma.labResult.findMany({
-      where: { testCode: { in: LAB_SERIES.map((l) => l.code) }, value: { not: null }, record: { patientId, ...dateRange("recordDate") } },
+      where: { testCode: { in: LAB_SERIES.map((l) => l.code) }, OR: [{ value: { not: null } }, { encryptedValue: { not: null } }], record: { patientId, ...dateRange("recordDate") } },
       select: { id: true, testCode: true, value: true, unit: true, refLow: true, refHigh: true, record: { select: { id: true, recordDate: true } } },
     }),
     prisma.healthMeasurement.findMany({ where: { patientId, ...dateRange("measuredAt") }, orderBy: { measuredAt: "asc" } }),

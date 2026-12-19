@@ -7,6 +7,7 @@
 // nothing; it never deletes or overwrites existing rows. All people and IDs are fictional.
 //
 //   npx tsx prisma/seed-asha-workspace.ts --apply      (uses DATABASE_URL)
+import { encryptedClient } from "../src/server/encrypted-client";
 import "dotenv/config";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -154,7 +155,7 @@ if (process.argv[1] && /seed-asha-workspace\.ts$/.test(process.argv[1])) {
     console.log(`Adds fictional ASHA workspace data (upsert only, nothing deleted) to: ${host}\nRe-run with --apply to proceed.`);
     process.exit(url ? 0 : 1);
   }
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+  const prisma = encryptedClient(new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) }));
   seedAshaWorkspace(prisma)
     .then((r) => console.log(`✔ ASHA workspace on ${host}: ${r.patients} patients, ${r.visits} visits (idempotent).`))
     .catch((e) => {

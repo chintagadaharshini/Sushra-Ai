@@ -20,7 +20,7 @@ const nextConfig = {
   serverExternalPackages: ["pg", "@prisma/adapter-pg", "tesseract.js", "unpdf", "sharp"],
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    return [{ source: "/(.*)", headers: securityHeaders }, ...["/share/:path*", "/api/share/:path*"].map(source => ({ source, headers: [{key:"Referrer-Policy",value:"no-referrer"},{key:"Cache-Control",value:"private, no-store"}] }))];
   },
 };
 

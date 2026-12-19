@@ -8,6 +8,7 @@ const buckets = new Map<string, Bucket>();
 let lastSweep = 0;
 
 export const LIMITS = {
+  shareView: { limit: 30, windowMs: 60_000 },
   loginFailIp: { limit: 20, windowMs: 15 * 60_000 }, // failed sign-ins per IP
   loginFailAccount: { limit: 8, windowMs: 15 * 60_000 }, // failed sign-ins per email/mobile
   register: { limit: 20, windowMs: 60 * 60_000 }, // new accounts per IP
