@@ -12,7 +12,7 @@ What actually happened, in order. Every number is from a real run. If something 
 - What the team did:
   - set the scope and the engineering rules
   - reviewed the changes
-  - (from 2026-12-19) made every commit themselves
+  - (from 2026-12-19) made the commits themselves, except those listed under "R3 authorship and commit correction" below
 - Commits written with Claude Code's help end with the trailer `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - The voice agent's Studio tools (`voice-agent/actions.py`, `prompts.py`, `tests/test_actions.py`) were written by a Claude Code subagent. The main session then reviewed them and re-ran their tests.
 - Inside the app, the LLM can only *classify* a spoken command into an allowed intent. Medical values always come from deterministic parsing of the user's own words, and nothing is saved until the user confirms.
@@ -58,3 +58,9 @@ What actually happened, in order. Every number is from a real run. If something 
 ## 2026-12-19: Workflow change
 
 - From now on the team reviews and commits every change. Claude Code stops after each small milestone and hands over the exact `git add` command and a commit message.
+
+## 2026-12-19: R3 authorship and commit correction
+
+- The R3 work (secure QR record sharing and encryption) was done by **codegen2346**, with AI assistance.
+- Its commit, `ce735b8`, shows `chintagadaharshini` as the author because this project's Git identity was set to that account on codegen2346's computer. The history has been left as it is, and the identity is now corrected for future commits.
+- Claude Code made and pushed `ce735b8` and this correction at the team's request. These are exceptions to the workflow above.
