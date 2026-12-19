@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Info, Loader2 } from "lucide-react";
 import { TrendChart } from "@/components/app/trend-chart";
 import { Input, Label } from "@/components/ui/field";
 import { formatDate } from "@/lib/domain";
+import { inTrendGroup, TREND_GROUPS } from "@/lib/trend-groups";
 import { cn } from "@/lib/utils";
 
 interface Point { date: string; value: number; ref: { type: string; id: string; href?: string } }
@@ -13,15 +14,6 @@ interface Series {
   secondary?: { label: string; points: Point[] };
   latest?: { date: string; value: number; secondary?: number }; previous?: { date: string; value: number; secondary?: number };
 }
-
-const KINDS = [
-  { id: "", label: "All" },
-  { id: "BLOOD_PRESSURE", label: "Blood pressure" },
-  { id: "GLUCOSE", label: "Blood sugar" },
-  { id: "WEIGHT", label: "Weight" },
-  { id: "HGB", label: "Haemoglobin" },
-  { id: "CHOL", label: "Cholesterol" },
-];
 
 const fmt = (v: number, s?: number) => (s !== undefined ? `${v}/${s}` : `${v}`);
 
@@ -37,28 +29,38 @@ function change(s: Series): string | null {
 export function TrendsView({ patientId }: { patientId?: string }) {
   const [series, setSeries] = useState<Series[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [kind, setKind] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [group, setGroup] = useState(TREND_GROUPS[0]);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
-  const load = useCallback(async () => {
+  // One request per patient and date range; switching the filter only re-filters what is already loaded.
+  useEffect(() => {
+    const ctl = new AbortController();
     const qs = new URLSearchParams();
     if (patientId) qs.set("patientId", patientId);
-    if (kind) qs.set("kinds", kind === "CHOL" ? "TCHOL,LDL" : kind);
     if (from) qs.set("from", from);
     if (to) qs.set("to", to);
-    try {
-      const r = await fetch(`/api/trends?${qs}`, { cache: "no-store" });
-      if (!r.ok) throw new Error();
-      setSeries(((await r.json()) as { series: Series[] }).series);
-      setError(null);
-    } catch {
-      setError("Couldn't load trends. Please retry.");
-    }
-  }, [patientId, kind, from, to]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+    setLoading(true);
+    setError(null);
+    (async () => {
+      try {
+        const r = await fetch(`/api/trends?${qs}`, { cache: "no-store", signal: ctl.signal });
+        if (!r.ok) throw new Error();
+        const body = (await r.json()) as { series: Series[] };
+        if (!ctl.signal.aborted) setSeries(body.series);
+      } catch {
+        if (ctl.signal.aborted) return; // a newer request replaced this one
+        setSeries(null); // never leave charts from another date range on screen
+        setError("Couldn't load trends.");
+      }
+      if (!ctl.signal.aborted) setLoading(false);
+    })();
+    return () => ctl.abort();
+  }, [patientId, from, to, attempt]);
+
+  const shown = series?.filter((s) => inTrendGroup(s.key, group));
 
   return (
     <div>
@@ -68,9 +70,9 @@ export function TrendsView({ patientId }: { patientId?: string }) {
       </p>
       <div className="mb-4 rounded-2xl border border-line bg-white p-4 shadow-soft">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Measurement type">
-          {KINDS.map((k) => (
-            <button key={k.id} type="button" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}
-              className={cn("min-h-11 rounded-full border px-3.5 text-sm font-semibold cursor-pointer", kind === k.id ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-canvas hover:border-brand-300")}>{k.label}</button>
+          {TREND_GROUPS.map((g) => (
+            <button key={g.id} type="button" aria-pressed={group.id === g.id} onClick={() => setGroup(g)}
+              className={cn("min-h-11 rounded-full border px-3.5 text-sm font-semibold cursor-pointer", group.id === g.id ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-canvas hover:border-brand-300")}>{g.label}</button>
           ))}
         </div>
         <div className="mt-3 grid max-w-md grid-cols-2 gap-3">
@@ -79,12 +81,18 @@ export function TrendsView({ patientId }: { patientId?: string }) {
         </div>
       </div>
 
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm">{error}</p>}
-      {!series && !error && <p className="flex items-center gap-2 text-sm text-muted" role="status"><Loader2 className="size-4 animate-spin" aria-hidden />Loading trends…</p>}
-      {series && series.length === 0 && <p className="rounded-2xl border border-dashed border-line p-6 text-center text-muted">No readings for this selection yet. You can add one by voice, e.g. “my blood pressure is 130 over 85”.</p>}
+      {error && <p role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm">{error}<button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-11 rounded-xl border border-line bg-white px-4 font-semibold hover:border-brand-300 cursor-pointer">Try again</button></p>}
+      <p className="mb-3 flex min-h-5 items-center gap-2 text-sm text-muted" role="status">
+        {loading ? <><Loader2 className="size-4 animate-spin" aria-hidden />Loading trends…</> : shown?.length ? `${shown.length} ${shown.length === 1 ? "chart" : "charts"}` : ""}
+      </p>
+      {!loading && shown?.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-line p-6 text-center text-muted" data-testid="trends-empty">
+          {group.kinds ? `No results for “${group.label}”` : "No results"}{from || to ? " in these dates" : " yet"}.{!patientId && " You can add a home reading by voice, e.g. “my blood pressure is 130 over 85”."}
+        </p>
+      )}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {series?.map((s) => (
+      <div aria-busy={loading} className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {shown?.map((s) => (
           <section key={s.key} className="rounded-2xl border border-line bg-white p-5 shadow-soft" data-testid="trend-series" data-key={s.key}>
             <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
               <h2 className="text-lg font-bold">{s.label}</h2>

@@ -3,6 +3,7 @@ import "server-only";
 // (patient = own profile; doctor/ASHA = active CARE_ACCESS consent via canViewPatient).
 import { prisma } from "./db";
 import { comparableKey, formatMeasurement, symptomLabel, type MeasurementDraft } from "@/lib/health-diary";
+import { TESTS } from "@/lib/report-extract";
 import type { DiaryEntry } from "@/lib/voice/store";
 
 export const TIMELINE_TYPES = ["REPORT", "CONSULTATION", "PRESCRIPTION", "HOME_VISIT", "PATIENT_NOTE", "MEASUREMENT", "SYMPTOM", "APPOINTMENT", "CARE_TASK"] as const;
@@ -102,13 +103,15 @@ export interface TrendSeries {
   previous?: { date: string; value: number; secondary?: number };
 }
 
-const LAB_SERIES: { code: string; label: string }[] = [
-  { code: "HGB", label: "Haemoglobin (lab)" },
-  { code: "FBS", label: "Fasting blood glucose (lab)" },
-  { code: "HBA1C", label: "HbA1c (lab)" },
-  { code: "TCHOL", label: "Total cholesterol (lab)" },
-  { code: "LDL", label: "LDL cholesterol (lab)" },
-];
+// Every laboratory test the report parser recognises, named as in the parser (without the bracketed part).
+const LAB_SERIES = TESTS.map((t) => ({ code: t.code, label: `${t.name.replace(/ \(.*\)$/, "")} (lab)` }));
+
+/**
+ * Same unit written differently → same key: "×10³/µL" = "10^3/uL", "mg/dl" = "mg/dL". Units are never converted.
+ * Only the litre's case is ignored (mU/L and MU/L differ a billion-fold), and a superscript stays a power (10³ is not 103).
+ */
+export const unitKey = (unit: string) =>
+  unit.replace(/[⁰¹²³⁴-⁹]+/g, (p) => `^${p}`).normalize("NFKC").replace(/\s/g, "").replace(/^[×xX](?=10)/, "").replace(/μ/g, "u").replace(/L/g, "l");
 
 const CONTEXT_TEXT: Record<string, string> = { FASTING: "fasting", POST_MEAL: "after food", RANDOM: "random" };
 
@@ -118,23 +121,33 @@ function withLatest(s: Omit<TrendSeries, "latest" | "previous">): TrendSeries {
   return { ...s, latest: at(n - 1), previous: at(n - 2) };
 }
 
+/** `kinds` are exact laboratory codes ("K") or home reading kinds ("GLUCOSE"); empty means everything. */
 export async function buildTrends(patientId: string, f: { from?: Date; to?: Date; kinds?: string[] } = {}, recordHref = (id: string) => `/records/${id}`): Promise<TrendSeries[]> {
   const dateRange = (field: string) => (f.from || f.to ? { [field]: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {});
+  const kinds = f.kinds?.length ? f.kinds : null;
+  const labSeries = LAB_SERIES.filter((l) => !kinds || kinds.includes(l.code));
   const [labs, measurements] = await Promise.all([
     prisma.labResult.findMany({
-      where: { testCode: { in: LAB_SERIES.map((l) => l.code) }, OR: [{ value: { not: null } }, { encryptedValue: { not: null } }], record: { patientId, ...dateRange("recordDate") } },
+      where: { testCode: { in: labSeries.map((l) => l.code) }, OR: [{ value: { not: null } }, { encryptedValue: { not: null } }], record: { patientId, ...dateRange("recordDate") } },
       select: { id: true, testCode: true, value: true, unit: true, refLow: true, refHigh: true, record: { select: { id: true, recordDate: true } } },
+      orderBy: [{ record: { recordDate: "asc" } }, { id: "asc" }],
     }),
-    prisma.healthMeasurement.findMany({ where: { patientId, ...dateRange("measuredAt") }, orderBy: { measuredAt: "asc" } }),
+    prisma.healthMeasurement.findMany({ where: { patientId, ...(kinds ? { kind: { in: kinds } } : {}), ...dateRange("measuredAt") }, orderBy: { measuredAt: "asc" } }),
   ]);
 
   const series: TrendSeries[] = [];
-  for (const def of LAB_SERIES) {
-    // Group by unit too: values in different units are separate series, never converted silently.
-    const byUnit = new Map<string, typeof labs>();
-    for (const l of labs.filter((x) => x.testCode === def.code)) byUnit.set(l.unit, [...(byUnit.get(l.unit) ?? []), l]);
-    for (const [unit, rows] of byUnit) {
-      rows.sort((a, b) => +a.record.recordDate - +b.record.recordDate);
+  // Group by test, then unit: values in different units are separate series, never converted silently.
+  const byCode = new Map<string, Map<string, typeof labs>>();
+  for (const l of labs) {
+    const byUnit = byCode.get(l.testCode) ?? new Map<string, typeof labs>();
+    byCode.set(l.testCode, byUnit);
+    const rows = byUnit.get(unitKey(l.unit));
+    if (rows) rows.push(l);
+    else byUnit.set(unitKey(l.unit), [l]);
+  }
+  for (const def of labSeries) {
+    for (const rows of byCode.get(def.code)?.values() ?? []) {
+      const unit = rows[0].unit;
       const sameRange = rows.every((r) => r.refLow === rows[0].refLow && r.refHigh === rows[0].refHigh);
       series.push(withLatest({
         key: `LAB|${def.code}|${unit}`, label: def.label, unit, source: "LAB",
@@ -160,8 +173,7 @@ export async function buildTrends(patientId: string, f: { from?: Date; to?: Date
       series.push(withLatest({ key: `DIARY|${key}`, label, unit: m0.unit, source: "DIARY", refLow: null, refHigh: null, points: rows.map((m) => ({ date: m.measuredAt.toISOString(), value: m.value!, ref: ref(m) })) }));
     }
   }
-  const kinds = f.kinds?.length ? f.kinds : null;
-  return series.filter((s) => !kinds || kinds.some((k) => s.key.includes(k)));
+  return series;
 }
 
 // ---------------------------------------------------------------------------

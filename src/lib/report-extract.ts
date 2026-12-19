@@ -31,7 +31,7 @@ export interface ReportDraft {
 }
 
 // Known tests: synonyms → code and the units we accept for it.
-const TESTS: { code: string; name: string; syn: string[]; units: string[] }[] = [
+export const TESTS: { code: string; name: string; syn: string[]; units: string[] }[] = [
   { code: "HGB", name: "Haemoglobin", syn: ["haemoglobin", "hemoglobin", "hb", "hgb"], units: ["g/dL"] },
   { code: "WBC", name: "White blood cell count", syn: ["total wbc count", "wbc count", "wbc", "total leucocyte count", "tlc", "white blood cell count", "total leukocyte count"], units: ["×10³/µL", "10^3/uL", "10³/µL", "cells/cumm", "/cumm", "cells/µL", "cells/uL"] },
   { code: "RBC", name: "Red blood cell count", syn: ["rbc count", "rbc", "red blood cell count", "total rbc count"], units: ["million/µL", "million/uL", "10^6/uL"] },
