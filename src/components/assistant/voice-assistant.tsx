@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, AudioLines, Check, PhoneOff, ChevronDown, Keyboard, Mic, MicOff, Send, Square, Volume2, VolumeX, X, FileText, Hospital, CalendarDays, Sparkles, Loader2 } from "lucide-react";
+import { AlertTriangle, AudioLines, Check, PhoneOff, ChevronDown, Keyboard, Mic, MicOff, Send, Square, Volume2, VolumeX, X, FileText, Hospital, CalendarDays, Sparkles, Loader2, Users, UserPlus, ClipboardList, Bell } from "lucide-react";
 import { useAssistant, type ChatMessage } from "@/lib/voice/store";
 import { useAssistantEngine } from "./use-assistant-engine";
 import { useMicLevel } from "./use-mic-level";
@@ -29,6 +29,27 @@ const QUICK: Record<Lang, { icon: typeof FileText; title: string; cmd: string }[
     { icon: Sparkles, title: "నా తాజా రిపోర్ట్ వివరించు", cmd: "నా తాజా రిపోర్ట్ వివరించు" },
     { icon: Hospital, title: "విశాఖపట్నంలో ఆసుపత్రులు వెతుకు", cmd: "విశాఖపట్నంలో ఆసుపత్రులు వెతుకు" },
     { icon: CalendarDays, title: "నా అపాయింట్‌మెంట్స్ చూపించు", cmd: "నా అపాయింట్‌మెంట్స్ చూపించు" },
+  ],
+};
+
+const ASHA_QUICK: typeof QUICK = {
+  en: [
+    { icon: Users, title: "Show my patients", cmd: "Show my patients" },
+    { icon: UserPlus, title: "Register a new patient", cmd: "Register a new patient" },
+    { icon: ClipboardList, title: "Add a home visit", cmd: "Add a home visit" },
+    { icon: Bell, title: "Set a reminder", cmd: "Set a reminder" },
+  ],
+  hi: [
+    { icon: Users, title: "मेरे मरीज दिखाओ", cmd: "मेरे मरीज दिखाओ" },
+    { icon: UserPlus, title: "नए मरीज का पंजीकरण करो", cmd: "नए मरीज का पंजीकरण करो" },
+    { icon: ClipboardList, title: "घर की विज़िट दर्ज करो", cmd: "घर की विज़िट दर्ज करो" },
+    { icon: Bell, title: "रिमाइंडर लगाओ", cmd: "रिमाइंडर लगाओ" },
+  ],
+  te: [
+    { icon: Users, title: "నా రోగుల జాబితా చూపించు", cmd: "నా రోగుల జాబితా చూపించు" },
+    { icon: UserPlus, title: "కొత్త రోగిని రిజిస్టర్ చేయి", cmd: "కొత్త రోగిని రిజిస్టర్ చేయి" },
+    { icon: ClipboardList, title: "ఇంటి సందర్శన నమోదు చేయి", cmd: "ఇంటి సందర్శన నమోదు చేయి" },
+    { icon: Bell, title: "రిమైండర్ పెట్టు", cmd: "రిమైండర్ పెట్టు" },
   ],
 };
 
@@ -196,7 +217,8 @@ function MessageBubble({ m, onChoose, onConfirm, lang }: { m: ChatMessage; onCho
 }
 
 export function VoiceAssistant({ userName }: { userName: string }) {
-  const { open, setOpen, status, lang, setLang, voiceOn, setVoiceOn, interim, messages, ttsNotice, setTtsNotice, clearConversation, resolveMessage } = useAssistant();
+  const { role, open, setOpen, status, lang, setLang, voiceOn, setVoiceOn, interim, messages, ttsNotice, setTtsNotice, clearConversation, resolveMessage } = useAssistant();
+  const quick = role === "ASHA" ? ASHA_QUICK : QUICK;
   const engine = useAssistantEngine();
   const activePatient = useAssistant((s) => s.ctx.activePatient);
   const [text, setText] = useState("");
@@ -389,7 +411,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
                   <p className="text-2xl font-extrabold text-ink">{R.greetingTitle[lang]}</p>
                   <p className="mt-4 mb-2 text-xs font-semibold uppercase tracking-wider text-muted">[ {UI.quick[lang]} ]</p>
                   <div className="space-y-2">
-                    {QUICK[lang].map(({ icon: Icon, title, cmd }) => (
+                    {quick[lang].map(({ icon: Icon, title, cmd }) => (
                       <button key={cmd} onClick={() => engine.process(cmd)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-white p-2.5 text-left shadow-soft hover:border-brand-300 cursor-pointer">
                         <span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-700"><Icon className="size-5" /></span>
                         <span className="text-[0.93rem] font-semibold">“{title}”</span>
