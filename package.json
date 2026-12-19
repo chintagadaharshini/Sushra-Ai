@@ -14,6 +14,7 @@
     "setup": "prisma migrate deploy && tsx prisma/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:r1": "vitest run --config vitest.benchmark.config.mts",
     "test:watch": "vitest",
     "e2e": "playwright test",
     "db:offline": "node scripts/apply-migrations-offline.mjs && tsx prisma/seed.ts",
