@@ -121,3 +121,10 @@ describe("patient name matching never guesses", () => {
     expect(matchPatients("Ramesh", P)).toEqual([]);
   });
 });
+it("does not select a patient for an empty query", () => {
+  const patients = [
+    { patientId: "1", fullName: "Lakshmi Devi" },
+  ];
+
+  expect(matchPatients("   ", patients)).toEqual([]);
+});
