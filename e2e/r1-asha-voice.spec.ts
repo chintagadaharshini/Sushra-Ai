@@ -11,10 +11,23 @@ const panel = (page: Page) => page.getByRole("dialog", { name: "Voice assistant"
 const PATIENT_20 = "ws-padma-pat-19"; // Lakshmi is #1, workspace patient k is #(k+1)
 const UNAUTHORIZED = "ws-padma-pat-26";
 
-/** Server truth: how many times a reading appears in the patient's records page (fresh request, no client state). */
-async function occurrences(page: Page, patientId: string, needle: string) {
-  const html = await (await page.request.get(`/patients/${patientId}`)).text();
-  return html.split(needle).length - 1;
+/** Server truth: ids of every record on the patient's overview (fresh authenticated request, no client state). */
+async function recordIds(page: Page, patientId: string) {
+  const res = await page.request.get(`/patients/${patientId}`);
+  expect(res.status()).toBe(200);
+  const html = await res.text();
+  expect(html).toContain("Health records"); // the overview itself, not a login page
+  return [...new Set([...html.matchAll(new RegExp(`href="/patients/${patientId}/records/([^"/?#]+)"`, "g"))].map((m) => m[1]))].sort();
+}
+
+/** Every record-creation request the browser sends, for any patient. */
+function trackRecordPosts(page: Page) {
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (r.method() === "POST" && /^\/api\/care\/patients\/[^/]+\/records$/.test(path)) posts.push(path);
+  });
+  return posts;
 }
 
 /** Padma's preferred language is Telugu; replies follow the panel language, so tests pick it explicitly. */
@@ -40,35 +53,57 @@ test("Padma selects patient 20 and adds a visit: zero writes before Yes, Yes sav
   await asPadmaOnPatient20(page);
   const sys = 120 + Math.floor(Math.random() * 40), dia = 70 + Math.floor(Math.random() * 15);
   const bp = `${sys}/${dia} mmHg`;
-  expect(await occurrences(page, PATIENT_20, bp)).toBe(0);
+  const posts = trackRecordPosts(page);
+  const before = await recordIds(page, PATIENT_20);
 
   await say(page, `add visit BP ${sys} over ${dia} weight 63 kg sugar 141 notes advised rest`);
   const card = panel(page).getByTestId("confirm-card").last();
   await expect(card).toContainText(bp);
   await expect(card).toContainText("63 kg");
   await expect(card).toContainText("141 mg/dL");
-  expect(await occurrences(page, PATIENT_20, bp)).toBe(0); // nothing written before confirmation
+  expect(posts).toEqual([]); // nothing written before confirmation
+  expect(await recordIds(page, PATIENT_20)).toEqual(before);
 
+  const recordsPath = `/api/care/patients/${PATIENT_20}/records`;
+  const created = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === recordsPath);
   await panel(page).getByRole("button", { name: /^Yes/ }).last().click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  const { record } = (await response.json()) as { record: { id: string } };
   await expect(panel(page).getByText(/Saved\. The home visit is now in/)).toBeVisible();
-  expect(await occurrences(page, PATIENT_20, bp)).toBeGreaterThanOrEqual(1);
-  const afterYes = await occurrences(page, PATIENT_20, bp);
+  const afterYes = await recordIds(page, PATIENT_20);
+  expect(afterYes.filter((id) => !before.includes(id))).toEqual([record.id]); // exactly one new visit, on this patient
+  expect(afterYes).toHaveLength(before.length + 1);
+
+  // The overview lists metadata only; the readings are on the record's own (consent-checked) page.
+  const detail = await page.context().newPage();
+  expect((await detail.goto(`/patients/${PATIENT_20}/records/${record.id}`))?.status()).toBe(200);
+  const reading = (label: string) => detail.getByRole("listitem").filter({ has: detail.getByText(label, { exact: true }) });
+  await expect(reading("Blood pressure").getByText(bp, { exact: true })).toBeVisible();
+  await expect(reading("Weight").getByText("63 kg", { exact: true })).toBeVisible();
+  await expect(reading("Blood sugar").getByText("141 mg/dL (home glucometer)", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Notes: advised rest", { exact: true })).toBeVisible();
+  await detail.close();
 
   await say(page, "yes"); // a repeated yes must not save again
   await expect(panel(page).getByText("yes", { exact: true }).last()).toBeVisible();
   await page.waitForTimeout(800);
-  expect(await occurrences(page, PATIENT_20, bp)).toBe(afterYes);
+  expect(posts).toEqual([recordsPath]);
+  expect(await recordIds(page, PATIENT_20)).toEqual(afterYes);
 });
 
 test("No saves nothing (Telugu)", async ({ page }) => {
   await asPadmaOnPatient20(page);
   const sys = 161 + Math.floor(Math.random() * 30);
   const bp = `${sys}/99 mmHg`;
+  const posts = trackRecordPosts(page);
+  const before = await recordIds(page, PATIENT_20);
   await say(page, `విజిట్ బీపీ ${sys} బై 99`);
   await expect(panel(page).getByTestId("confirm-card").last()).toContainText(bp);
   await panel(page).getByRole("button", { name: /^No/ }).last().click();
   await expect(panel(page).getByText("Okay, cancelled. Nothing was changed.").last()).toBeVisible();
-  expect(await occurrences(page, PATIENT_20, bp)).toBe(0);
+  expect(posts).toEqual([]);
+  expect(await recordIds(page, PATIENT_20)).toEqual(before);
 });
 
 test("unauthorized patient is denied (page, API and voice)", async ({ page }) => {
