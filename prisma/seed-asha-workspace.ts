@@ -86,7 +86,7 @@ export async function seedAshaWorkspace(prisma: PrismaClient) {
         profile: {
           create: {
             id: profileId(i), fullName, gender, yearOfBirth, city: "Vijayawada", state: "Andhra Pradesh",
-            healthId: `SU-PDM${ALPHABET[i % 32]}${ALPHABET[Math.floor(i / 32) + 3]}`, phoneMasked: "+91 ••••• ••—",
+            healthId: `SU-PDMA${ALPHABET[i % 32]}${ALPHABET[Math.floor(i / 32) + 3]}`, phoneMasked: "+91 ••••• ••—",
             registeredByUserId: PADMA,
           },
         },
