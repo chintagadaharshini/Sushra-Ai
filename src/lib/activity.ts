@@ -1,5 +1,11 @@
 export const ACTIVITY_LABEL: Record<string, string> = {
   SIGN_IN: "Signed in",
+  SIGN_IN_FAILED: "Failed sign-in attempt",
+  SIGN_IN_ROLE_MISMATCH: "Sign-in blocked: wrong account type",
+  SIGN_OUT: "Signed out",
+  ACCESS_DENIED: "Blocked: not allowed for this account type",
+  RATE_LIMITED: "Blocked: too many requests",
+  AUDIT_LOG_VIEWED: "Viewed the audit log",
   RECORD_VIEW: "Viewed a health record",
   RECORD_EXPLAINED: "Got a simple-language explanation",
   RECORD_ADDED: "Added a self-reported record",

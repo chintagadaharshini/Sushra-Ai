@@ -299,6 +299,13 @@ export async function seed(url = process.env.DATABASE_URL) {
         preferences: { create: { preferredLanguage: "te", city: "Vijayawada" } },
       },
     });
+    await prisma.user.create({
+      data: {
+        id: "demo-admin",
+        role: "ADMIN", email: "admin@sushra.in", phone: "9000000005", displayName: "Admin", passwordHash: hashPassword(SEED_PASSWORD),
+        preferences: { create: { preferredLanguage: "en", city: "Vijayawada" } },
+      },
+    });
     const inMonths = (m: number) => new Date(Date.now() + m * 30 * 864e5);
     await prisma.consentRecord.createMany({
       data: [

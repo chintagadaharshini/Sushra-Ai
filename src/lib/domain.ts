@@ -12,7 +12,10 @@ export const LANG_META: Record<Lang, { label: string; native: string; bcp47: str
 
 export const ROLES = ["PATIENT", "DOCTOR", "ASHA"] as const;
 export type Role = (typeof ROLES)[number];
-export const ROLE_LABEL: Record<Role, string> = { PATIENT: "Patient", DOCTOR: "Doctor", ASHA: "ASHA worker" };
+/** Roles anyone can register as. ADMIN is created by the team (seed), never through sign-up. */
+export const ACCOUNT_ROLES = [...ROLES, "ADMIN"] as const;
+export type AccountRole = (typeof ACCOUNT_ROLES)[number];
+export const ROLE_LABEL: Record<AccountRole, string> = { PATIENT: "Patient", DOCTOR: "Doctor", ASHA: "ASHA worker", ADMIN: "Administrator" };
 
 export const RECORD_TYPES = ["LAB_REPORT", "PRESCRIPTION", "CONSULTATION", "IMAGING", "PATIENT_NOTE", "HOME_VISIT"] as const;
 export type RecordType = (typeof RECORD_TYPES)[number];

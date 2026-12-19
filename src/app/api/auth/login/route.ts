@@ -5,13 +5,13 @@ import { sessionSecretProblem, signSession, verifyPassword } from "@/server/cryp
 import { SESSION_COOKIE } from "@/server/session";
 import { audit } from "@/server/audit";
 import { blockedFor, clear, clientIp, hit, RateLimitError } from "@/server/rate-limit";
-import { ROLES, ROLE_LABEL, type Role } from "@/lib/domain";
+import { ACCOUNT_ROLES, ROLE_LABEL, type AccountRole } from "@/lib/domain";
 
 const schema = z
   .object({
     identifier: z.string().trim().min(3).max(120), // email or 10-digit mobile
     password: z.string().min(1).max(200),
-    role: z.enum(ROLES).optional(),
+    role: z.enum(ACCOUNT_ROLES).optional(),
   })
   .strict();
 
@@ -36,12 +36,15 @@ export async function POST(req: Request) {
   if (!user || !verifyPassword(body.data.password, user.passwordHash)) {
     hit("loginFailIp", ip);
     hit("loginFailAccount", id);
+    // Failed attempts on a real account are visible to the admin (nothing is stored for unknown identifiers).
+    if (user) await audit({ userId: user.id, action: "SIGN_IN_FAILED", outcome: "FAILED" });
     return NextResponse.json({ error: "Incorrect email/mobile number or password." }, { status: 401 });
   }
   clear("loginFailAccount", id);
   if (body.data.role && body.data.role !== user.role) {
+    await audit({ userId: user.id, action: "SIGN_IN_ROLE_MISMATCH", outcome: "DENIED" });
     return NextResponse.json(
-      { error: `This account is registered as ${ROLE_LABEL[user.role as Role]}. Choose the “${ROLE_LABEL[user.role as Role]}” tab to sign in.`, code: "ROLE_MISMATCH" },
+      { error: `This account is registered as ${ROLE_LABEL[user.role as AccountRole]}. Choose the “${ROLE_LABEL[user.role as AccountRole]}” tab to sign in.`, code: "ROLE_MISMATCH" },
       { status: 403 },
     );
   }

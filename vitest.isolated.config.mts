@@ -21,6 +21,7 @@ export default defineConfig({
       "tests/unit/explain.test.ts",
       "tests/unit/http-reliability.test.ts",
       "tests/unit/r1-*.test.ts",
+      "tests/unit/r4-*.test.ts",
     ],
   },
 });

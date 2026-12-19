@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { prisma } from "./db";
 import { verifySession } from "./crypto";
-import type { Role } from "@/lib/domain";
+import type { AccountRole } from "@/lib/domain";
 
 export const SESSION_COOKIE = "sv_session";
 
@@ -15,7 +15,7 @@ export async function getSessionUser() {
     include: { profile: true, doctorProfile: true, ashaProfile: true, preferences: true },
   });
   if (!user) return null;
-  const role = user.role as Role;
+  const role = user.role as AccountRole;
   // Every account must have the profile that matches its role
   if (role === "PATIENT" && !user.profile) return null;
   if (role === "DOCTOR" && !user.doctorProfile) return null;

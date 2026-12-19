@@ -1,7 +1,7 @@
 import "server-only";
 // Fixed-window rate limiter kept in process memory. Adequate for the single Render instance this
 // prototype runs on; with several instances, move the counters to a shared store (e.g. Redis).
-import { ApiError } from "./http";
+import { ApiError } from "./api-error";
 
 type Bucket = { count: number; resetAt: number };
 const buckets = new Map<string, Bucket>();
@@ -16,6 +16,8 @@ export const LIMITS = {
   tts: { limit: 40, windowMs: 60_000 }, // per user (Sarvam TTS)
   voiceSession: { limit: 10, windowMs: 60_000 }, // per user (Studio voice connections)
   upload: { limit: 10, windowMs: 10 * 60_000 }, // per user (report uploads + extraction)
+  apiRead: { limit: 300, windowMs: 60_000 }, // per user, every authenticated GET (see withAuth)
+  apiWrite: { limit: 60, windowMs: 60_000 }, // per user, every authenticated POST/PUT/PATCH/DELETE (see withAuth)
 } as const;
 
 export type LimitName = keyof typeof LIMITS;

@@ -3,16 +3,10 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { getSessionUser, type SessionUser } from "./session";
+import { ApiError } from "./api-error";
+import { enforce, RateLimitError } from "./rate-limit";
 
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-    public code = "ERROR"
-  ) {
-    super(message);
-  }
-}
+export { ApiError };
 
 export function json<T>(data: T, init?: number | ResponseInit) {
   const res = NextResponse.json(
@@ -28,6 +22,8 @@ export function json<T>(data: T, init?: number | ResponseInit) {
 // Known static routes only. Never log record or patient IDs.
 const SAFE_ROUTES = new Set([
   "/api/activity",
+  "/api/admin/audit",
+  "/api/admin/summary",
   "/api/appointments",
   "/api/assistant/interpret",
   "/api/audit",
@@ -180,6 +176,16 @@ function safeErrorName(err: unknown): string {
   return allowed.includes(name) ? name : "OtherError";
 }
 
+/** Records a refused request (wrong role / rate limited). Never throws; stores the route, not its content. */
+async function auditDenied(userId: string, action: "ACCESS_DENIED" | "RATE_LIMITED", req: Request) {
+  try {
+    const { audit } = await import("./audit");
+    await audit({ userId, action, entity: safeRoute(req), outcome: "DENIED" });
+  } catch {
+    /* never let auditing change the response */
+  }
+}
+
 type Handler<C> = (
   req: Request,
   user: SessionUser,
@@ -212,10 +218,20 @@ export function withAuth<C = unknown>(
       phase = "authorization";
 
       if (roles && !roles.includes(user.role)) {
+        await auditDenied(user.id, "ACCESS_DENIED", req);
         return json({
           error: "Not allowed for your account type",
           code: "FORBIDDEN",
         }, 403);
+      }
+
+      // Central rate limit for every authenticated endpoint (per user, separate read/write budgets).
+      phase = "rate-limit";
+      try {
+        enforce(req.method === "GET" || req.method === "HEAD" ? "apiRead" : "apiWrite", user.id);
+      } catch (e) {
+        if (e instanceof RateLimitError) await auditDenied(user.id, "RATE_LIMITED", req);
+        throw e;
       }
 
       phase = "handler";
@@ -295,4 +311,9 @@ export function withPatient<C = unknown>(
       handler(req, user as PatientUser, ctx),
     ["PATIENT"]
   );
+}
+
+/** Administrator-only endpoints (audit log, user directory). Admins never see clinical data. */
+export function withAdmin<C = unknown>(handler: Handler<C>) {
+  return withAuth<C>(handler, ["ADMIN"]);
 }
