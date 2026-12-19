@@ -106,8 +106,12 @@ export interface TrendSeries {
 // Every laboratory test the report parser recognises, named as in the parser (without the bracketed part).
 const LAB_SERIES = TESTS.map((t) => ({ code: t.code, label: `${t.name.replace(/ \(.*\)$/, "")} (lab)` }));
 
-/** Same unit written differently ("×10³/µL", "10^3/uL") → same key. Different units are never converted or merged. */
-const unitKey = (unit: string) => unit.normalize("NFKC").toLowerCase().replace(/[\s^]/g, "").replace(/^[×x](?=10)/, "").replace(/μ/g, "u");
+/**
+ * Same unit written differently → same key: "×10³/µL" = "10^3/uL", "mg/dl" = "mg/dL". Units are never converted.
+ * Only the litre's case is ignored (mU/L and MU/L differ a billion-fold), and a superscript stays a power (10³ is not 103).
+ */
+export const unitKey = (unit: string) =>
+  unit.replace(/[⁰¹²³⁴-⁹]+/g, (p) => `^${p}`).normalize("NFKC").replace(/\s/g, "").replace(/^[×xX](?=10)/, "").replace(/μ/g, "u").replace(/L/g, "l");
 
 const CONTEXT_TEXT: Record<string, string> = { FASTING: "fasting", POST_MEAL: "after food", RANDOM: "random" };
 

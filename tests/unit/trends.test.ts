@@ -8,7 +8,8 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: (n: string) => (n 
 import { prisma } from "@/server/db";
 import { signSession } from "@/server/crypto";
 import { GET } from "@/app/api/trends/route";
-import type { TrendSeries } from "@/server/health-timeline";
+import { unitKey, type TrendSeries } from "@/server/health-timeline";
+import { inTrendGroup, TREND_GROUPS } from "@/lib/trend-groups";
 
 // Written out on purpose (not imported from the parser), so dropping a code from the parser fails here.
 const UNITS: Record<string, string> = {
@@ -109,6 +110,62 @@ describe("laboratory series", () => {
   });
 });
 
+describe("filter groups", () => {
+  const EXPECTED: Record<string, string[]> = {
+    "Blood pressure": ["DIARY|BLOOD_PRESSURE|mmHg|"],
+    "Blood sugar": ["DIARY|GLUCOSE|mg/dL|FASTING", ...["FBS", "PPBS", "RBS", "HBA1C"].map((c) => `LAB|${c}|${UNITS[c]}`)],
+    Weight: ["DIARY|WEIGHT|kg|"],
+    ...Object.fromEntries(Object.entries({
+      Haemoglobin: ["HGB"],
+      "Blood count": ["HGB", "RBC", "WBC", "PLT", "MCV"],
+      Cholesterol: ["TCHOL", "LDL", "HDL", "TG"],
+      Thyroid: ["TSH", "FT4"],
+      "Kidney and electrolytes": ["CREAT", "UREA", "NA", "K"],
+    }).map(([g, codes]) => [g, codes.map((c) => `LAB|${c}|${UNITS[c]}`)])),
+  };
+
+  it("offers exactly the agreed filters", () => {
+    expect(TREND_GROUPS.map((g) => g.label)).toEqual(["All", ...Object.keys(EXPECTED)]);
+  });
+
+  it.each(Object.keys(EXPECTED))("%s shows exactly its own series", async (label) => {
+    const { series } = await trends(full.userId);
+    const group = TREND_GROUPS.find((g) => g.label === label)!;
+    expect(keys(series.filter((s) => inTrendGroup(s.key, group)))).toEqual([...EXPECTED[label]].sort());
+    expect(keys((await trends(full.userId, `kinds=${group.kinds}`)).series)).toEqual([...EXPECTED[label]].sort()); // API agrees
+  });
+
+  it("All shows everything, and every series is reachable from a specific filter", async () => {
+    const { series } = await trends(full.userId);
+    expect(series).toHaveLength(22);
+    expect(series.every((s) => inTrendGroup(s.key, TREND_GROUPS[0]))).toBe(true);
+    expect(series.filter((s) => !TREND_GROUPS.slice(1).some((g) => inTrendGroup(s.key, g)))).toEqual([]);
+  });
+
+  it("potassium matches only the exact code", () => {
+    const k = { id: "t", label: "t", kinds: ["K"] };
+    expect(inTrendGroup("LAB|K|mmol/L", k)).toBe(true);
+    for (const key of ["LAB|X_VITAMIN_K|K", "LAB|CK|U/L", "LAB|WBC|K/µL", "DIARY|WEIGHT|KG|"]) expect(inTrendGroup(key, k)).toBe(false);
+  });
+});
+
+describe("unit keys", () => {
+  it.each([
+    ["×10³/µL", "10^3/uL", "10³/μL", "x10^3/µL", "10^3 / ul"],
+    ["cells/µL", "cells/uL", "cells/μl"],
+    ["µIU/mL", "uIU/ml"],
+    ["mg/dL", "mg/dl"],
+    ["fL", "fl"],
+  ])("treats spellings of %s as one unit", (...units) => {
+    expect(new Set(units.map(unitKey)).size).toBe(1);
+  });
+
+  it("keeps different units and scale factors apart", () => {
+    const units = ["cells/µL", "10^3/uL", "10^6/uL", "10^9/L", "103/uL", "million/µL", "lakh/cumm", "cells/cumm", "/cumm", "mg/dL", "g/dL", "mmol/L", "µmol/L", "mEq/L", "mIU/mL", "µIU/mL", "mIU/L", "mU/L", "MU/L", "U/L", "%"];
+    expect(new Set(units.map(unitKey)).size).toBe(units.length);
+  });
+});
+
 describe("comparability", () => {
   it("keeps different platelet units in separate series without converting", async () => {
     const p = await mkPatient("Units");
@@ -117,6 +174,15 @@ describe("comparability", () => {
     await report(p.id, "2026-03-01", [{ code: "PLT", value: 250000, unit: "cells/µL" }]);
     const { series } = await trends(p.userId, "kinds=PLT");
     expect(Object.fromEntries(series.map((s) => [s.unit, s.points.map((x) => x.value)]))).toEqual({ "×10³/µL": [245], "lakh/cumm": [2.5], "cells/µL": [250000] });
+  });
+
+  it("never merges cells/µL with 10^3/uL", async () => {
+    const p = await mkPatient("Scale");
+    await report(p.id, "2026-01-01", [{ code: "PLT", value: 250000, unit: "cells/µL" }, { code: "WBC", value: 7200, unit: "cells/uL" }]);
+    await report(p.id, "2026-02-01", [{ code: "PLT", value: 245, unit: "10^3/uL" }, { code: "WBC", value: 7.1, unit: "10^3/uL" }]);
+    const { series } = await trends(p.userId);
+    expect(keys(series)).toEqual(["LAB|PLT|10^3/uL", "LAB|PLT|cells/µL", "LAB|WBC|10^3/uL", "LAB|WBC|cells/uL"]);
+    expect(series.every((s) => s.points.length === 1)).toBe(true);
   });
 
   it("joins spellings of the same unit, leaving values untouched", async () => {
