@@ -22,6 +22,7 @@ import { AshaDashboard } from "@/components/dashboards/asha-dashboard";
 export default async function DashboardPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (user.role === "ADMIN") redirect("/admin");
   if (user.role === "DOCTOR") return <DoctorDashboard user={user} />;
   if (user.role === "ASHA") return <AshaDashboard user={user} />;
   return <PatientDashboard user={user} />;

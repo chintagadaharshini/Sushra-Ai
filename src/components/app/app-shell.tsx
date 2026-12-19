@@ -6,10 +6,10 @@ import { CalendarDays, FileHeart, HelpCircle, Hospital, LayoutDashboard, LogOut,
 import { Logo } from "./logo";
 import { VoiceAssistant } from "@/components/assistant/voice-assistant";
 import { useAssistant } from "@/lib/voice/store";
-import { LANGS, LANG_META, ROLE_LABEL, type Lang, type Role, type TextScale } from "@/lib/domain";
+import { LANGS, LANG_META, ROLE_LABEL, type AccountRole, type Lang, type TextScale } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
-const NAV_BY_ROLE: Record<Role, { href: string; label: string; icon: typeof LayoutDashboard }[]> = {
+const NAV_BY_ROLE: Record<AccountRole, { href: string; label: string; icon: typeof LayoutDashboard }[]> = {
   PATIENT: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/records", label: "Health Records", icon: FileHeart },
@@ -21,6 +21,9 @@ const NAV_BY_ROLE: Record<Role, { href: string; label: string; icon: typeof Layo
     { href: "/profile", label: "Profile & Preferences", icon: UserRound },
     { href: "/privacy", label: "Privacy & Sharing", icon: ShieldCheck },
     { href: "/help", label: "Help & Voice Guide", icon: HelpCircle },
+  ],
+  ADMIN: [
+    { href: "/admin", label: "Audit log & accounts", icon: ShieldCheck },
   ],
   DOCTOR: [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -54,7 +57,7 @@ export function applyDisplayPrefs(p: { textScale?: string; highContrast?: boolea
   if (p.highContrast !== undefined) el.dataset.contrast = p.highContrast ? "high" : "normal";
 }
 
-export function AppShell({ user, prefs, children }: { user: { displayName: string; fullName: string; role: Role }; prefs: ShellPrefs; children: React.ReactNode }) {
+export function AppShell({ user, prefs, children }: { user: { displayName: string; fullName: string; role: AccountRole }; prefs: ShellPrefs; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -65,7 +68,7 @@ export function AppShell({ user, prefs, children }: { user: { displayName: strin
   // Initial preferences (once per session)
   useEffect(() => {
     applyDisplayPrefs(prefs);
-    setRole(user.role);
+    if (user.role !== "ADMIN") setRole(user.role);
     setLang(prefs.preferredLanguage);
     setVoiceOn(prefs.voiceResponses);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -202,7 +205,7 @@ export function AppShell({ user, prefs, children }: { user: { displayName: strin
           </main>
         </div>
       </div>
-      <VoiceAssistant userName={user.displayName} />
+      {user.role !== "ADMIN" && <VoiceAssistant userName={user.displayName} />}
     </div>
   );
 }
