@@ -39,28 +39,51 @@ function RequestForm({ onCreated, initialFacility }: { onCreated: () => void; in
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const highlighted = useAssistant((s) => s.highlightedField);
   const setHighlight = useAssistant((s) => s.setHighlightedField);
-  const state = useRef({ department, preferredDate });
-  state.current = { department, preferredDate };
+  const state = useRef({ department, preferredDate, facilityId, notes, facilities });
+  state.current = { department, preferredDate, facilityId, notes, facilities };
 
   useEffect(() => {
     fetch("/api/facilities").then((r) => r.json()).then((d) => setFacilities(d.facilities ?? []));
   }, []);
 
-  // Voice bridge: the assistant may fill department/date after confirmation, but cannot submit.
+  // Voice bridge: the assistant may fill facility/department/date/notes after confirmation, but cannot submit.
   useEffect(
     () =>
       formRegistry.register({
         id: "appointment-request",
-        fields: ["department", "preferredDate"],
-        getDisplay: (f) => (f === "department" ? tx(state.current.department) : state.current.preferredDate ? formatDate(state.current.preferredDate, uiLang) : undefined),
+        fields: ["department", "preferredDate", "facility", "notes"],
+        getDisplay: (f) => {
+          const c = state.current;
+          if (f === "department") return tx(c.department);
+          if (f === "facility") return c.facilities.find((x) => x.id === c.facilityId)?.name;
+          if (f === "notes") return c.notes || undefined;
+          return c.preferredDate ? formatDate(c.preferredDate, uiLang) : undefined;
+        },
+        resolve: (f, spoken) => {
+          if (f !== "facility") return undefined;
+          const norm = (x: string) => x.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
+          const heard = ` ${norm(spoken)} `;
+          const generic = new Set(["hospital", "clinic", "centre", "center", "health", "phc", "primary", "community", "district", "govt", "government", "the", "of", "and", "sub"]);
+          let best: { f: FacilityDTO; score: number } | undefined;
+          for (const fac of state.current.facilities) {
+            const words = norm(fac.name).split(" ").filter((w) => w.length > 2);
+            const key = words.filter((w) => !generic.has(w));
+            const hit = (key.length ? key : words).filter((w) => heard.includes(` ${w} `) || heard.includes(w));
+            const score = hit.length / Math.max(1, (key.length ? key : words).length);
+            if (hit.length > 0 && (!best || score > best.score)) best = { f: fac, score };
+          }
+          return best && best.score >= 0.5 ? { value: best.f.id, label: best.f.name } : undefined;
+        },
         setField: (f, v) => {
           if (f === "department") setDepartment(String(v));
           if (f === "preferredDate") setPreferredDate(String(v));
+          if (f === "facility") setFacilityId(String(v));
+          if (f === "notes") setNotes(String(v).slice(0, 300));
           setHighlight(f);
           setTimeout(() => setHighlight(undefined), 2200);
         },
       }),
-    [setHighlight],
+    [setHighlight, uiLang],
   );
 
   const submit = async (e: React.FormEvent) => {
@@ -80,14 +103,14 @@ function RequestForm({ onCreated, initialFacility }: { onCreated: () => void; in
       <CardHeader>
         <div>
           <CardTitle className="flex items-center gap-2"><CalendarPlus className="size-5 text-brand-600" aria-hidden />{tr("Request an appointment")}</CardTitle>
-          <p className="text-sm text-muted">{tr("Voice can fill department and date (say “set department to cardiology”). Only you can press Submit.")}</p>
+          <p className="text-sm text-muted">{tr("Voice can fill facility, department, date and notes (say “book cardiology tomorrow”). Only you can press Submit.")}</p>
         </div>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="grid gap-4 md:grid-cols-2" aria-label={tr("Appointment request")} data-testid="appointment-form">
           <div>
             <Label htmlFor="a-fac">{tr("Facility")}</Label>
-            <Select id="a-fac" required value={facilityId} onChange={(e) => setFacilityId(e.target.value)}>
+            <Select id="a-fac" required value={facilityId} onChange={(e) => setFacilityId(e.target.value)} className={cn(highlighted === "facility" && "animate-flash")} data-testid="appt-facility">
               <option value="">{tr("Choose a facility…")}</option>
               {facilities.map((f) => <option key={f.id} value={f.id}>{f.name} — {cityName(f.city, uiLang)}</option>)}
             </Select>
@@ -104,7 +127,7 @@ function RequestForm({ onCreated, initialFacility }: { onCreated: () => void; in
           </div>
           <div>
             <Label htmlFor="a-notes">{tr("Notes (optional, no personal IDs)")}</Label>
-            <Input id="a-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={tr("e.g. follow-up visit")} />
+            <Input id="a-notes" maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={tr("e.g. follow-up visit")} className={cn(highlighted === "notes" && "animate-flash")} />
           </div>
           <div className="md:col-span-2 flex flex-wrap items-center gap-3">
             <Button type="submit" variant="brand" disabled={busy}>{busy && <Loader2 className="animate-spin" />}{tr("Submit request")}</Button>

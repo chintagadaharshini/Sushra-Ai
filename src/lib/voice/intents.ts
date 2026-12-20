@@ -41,7 +41,7 @@ export type IntentType = (typeof INTENT_TYPES)[number];
 export const RECORD_CATEGORIES = ["blood_test", "diabetes", "lipid", "thyroid", "consultation", "prescription", "chest_xray", "bp_log"] as const;
 export type RecordCategory = (typeof RECORD_CATEGORIES)[number];
 
-export const FORM_FIELDS = ["city", "preferredLanguage", "textScale", "voiceResponses", "department", "preferredDate"] as const;
+export const FORM_FIELDS = ["city", "preferredLanguage", "textScale", "voiceResponses", "department", "preferredDate", "facility", "notes"] as const;
 export type FormField = (typeof FORM_FIELDS)[number];
 
 export const intentSchema = z.object({
@@ -53,7 +53,11 @@ export const intentSchema = z.object({
       anaphora: z.boolean().optional(), // "it", "this one", "ఇది", "इसे"
       targetLang: z.enum(LANGS).optional(),
       field: z.enum(FORM_FIELDS).optional(),
-      value: z.union([z.string().max(60), z.boolean()]).optional(),
+      value: z.union([z.string().max(300), z.boolean()]).optional(),
+      // OPEN_APPOINTMENTS (booking): details said in the same sentence ("book cardiology tomorrow at City Hospital").
+      department: z.string().max(40).optional(),
+      preferredDate: z.string().max(10).optional(),
+      facilityQuery: z.string().max(200).optional(),
       city: z.string().max(40).optional(),
       facilityType: z.enum(["HOSPITAL", "CLINIC", "PHC", "DIAGNOSTIC_LAB", "PHARMACY"]).optional(),
       booking: z.boolean().optional(),
@@ -225,13 +229,37 @@ function findDepartment(t: string) {
   return (Object.keys(DEPARTMENT_TERMS) as (keyof typeof DEPARTMENT_TERMS)[]).find((k) => has(t, DEPARTMENT_TERMS[k]));
 }
 
-function findDate(t: string): string | undefined {
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+export function findDate(t: string, now: Date = new Date()): string | undefined {
   const iso = t.match(/\b(20\d\d)-(\d{2})-(\d{2})\b/);
   if (iso) return iso[0];
-  const today = new Date();
   const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  if (has(t, ["day after tomorrow", "परसों", "ఎల్లుండి"])) return fmt(new Date(today.getTime() + 2 * 864e5));
-  if (has(t, ["tomorrow", "कल", "రేపు"])) return fmt(new Date(today.getTime() + 864e5));
+  const plus = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+  if (has(t, ["day after tomorrow", "परसों", "ఎల్లుండి"])) return fmt(plus(2));
+  if (has(t, ["tomorrow", "कल", "రేపు"])) return fmt(plus(1));
+  if (has(t, ["today", "आज", "ఈరోజు", "ఈ రోజు"])) return fmt(plus(0));
+  // "22 december", "december 22", "22nd of december"
+  const mi = MONTHS.findIndex((m) => new RegExp(`\\b${m.slice(0, 3)}[a-z]*\\b`).test(t));
+  if (mi >= 0) {
+    const day = t.match(/\b([0-3]?\d)(?:st|nd|rd|th)?\b/);
+    if (day) {
+      const d = Number(day[1]);
+      if (d >= 1 && d <= 31) {
+        let y = now.getFullYear();
+        if (new Date(y, mi, d) < plus(0)) y += 1;
+        return fmt(new Date(y, mi, d));
+      }
+    }
+  }
+  // "monday", "next friday"
+  const wi = WEEKDAYS.findIndex((w) => new RegExp(`\\b${w}\\b`).test(t));
+  if (wi >= 0) {
+    let delta = (wi - now.getDay() + 7) % 7;
+    if (delta === 0) delta = 7;
+    return fmt(plus(delta));
+  }
   return undefined;
 }
 
@@ -381,10 +409,16 @@ export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
     return mk("UPDATE_FORM_FIELD", { field: "voiceResponses", value: !off });
   }
   if (ctx.activeForm === "appointment-request") {
+    const noteMatch = raw.match(/\b(?:add\s+)?(?:a\s+)?(?:note|notes|reason)\s*(?:is|:|-|to|that)?\s+(.{3,200})$/i);
+    if (noteMatch && !has(t, ["facility", "hospital", "clinic"])) return mk("UPDATE_FORM_FIELD", { field: "notes", value: noteMatch[1].trim() });
+    const wantsFacility = has(t, ["facility", "hospital", "clinic", "centre", "center", "phc", "फैसिलिटी", "अस्पताल", "क्लिनिक", "సౌకర్యం", "ఆసుపత్రి", "హాస్పిటల్", "క్లినిక్"]) || (has(t, ["select", "choose", "pick", "चुनो", "चुनें", "ఎంచుకో", "ఎంచుకోండి"]) && !findDepartment(t) && !findDate(t));
+    const searching = has(t, ["find", "search", "near", "nearby", "खोजो", "ढूंढो", "पास", "వెతుకు", "దగ్గర"]);
     const dept = findDepartment(t);
-    if (dept && (wantsSet || has(t, L.departmentWord))) return mk("UPDATE_FORM_FIELD", { field: "department", value: dept });
     const date = findDate(t);
-    if (date && (wantsSet || has(t, L.dateWord))) return mk("UPDATE_FORM_FIELD", { field: "preferredDate", value: date });
+    // In the form, a bare "cardiology" or "tomorrow" is enough; no "set" needed.
+    if (dept && !wantsFacility) return mk("UPDATE_FORM_FIELD", { field: "department", value: dept });
+    if (date && !wantsFacility) return mk("UPDATE_FORM_FIELD", { field: "preferredDate", value: date });
+    if (wantsFacility && !searching) return mk("UPDATE_FORM_FIELD", { field: "facility", value: raw.trim().slice(0, 200) });
   }
 
   // 4. Language switch for the conversation
@@ -408,7 +442,10 @@ export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
 
   // 6. Appointments
   if (has(t, L.appointments)) {
-    return mk("OPEN_APPOINTMENTS", { booking: has(t, L.booking) });
+    const booking = has(t, L.booking);
+    return mk("OPEN_APPOINTMENTS", booking
+      ? { booking, department: findDepartment(t), preferredDate: findDate(t), facilityQuery: raw.trim().slice(0, 200) }
+      : { booking });
   }
 
   // 7. Specific record ("open my latest blood test", "open the latest one", "open the second")

@@ -50,6 +50,11 @@ export const R: Dict = {
   openingAppointments: { en: "Opening your appointments.", hi: "आपके अपॉइंटमेंट खोल रही हूँ।", te: "మీ అపాయింట్‌మెంట్స్ తెరుస్తున్నాను." },
   appointmentsShown: { en: "You have {n} upcoming appointments.", hi: "आपके {n} आने वाले अपॉइंटमेंट हैं।", te: "మీకు {n} రాబోయే అపాయింట్‌మెంట్స్ ఉన్నాయి." },
   openingBooking: { en: "Opening the appointment request form. Please check the details and press Submit yourself.", hi: "अपॉइंटमेंट अनुरोध फ़ॉर्म खोल रही हूँ। कृपया विवरण जाँचें और सबमिट ख़ुद दबाएँ।", te: "అపాయింట్‌మెంట్ అభ్యర్థన ఫారమ్ తెరుస్తున్నాను. వివరాలు సరిచూసి సబ్మిట్ మీరే నొక్కండి." },
+  bookingFilled: { en: "I opened the form and filled in: {value}. {next}", hi: "मैंने फ़ॉर्म खोलकर भरा: {value}। {next}", te: "ఫారమ్ తెరిచి నింపాను: {value}. {next}" },
+  bookingNeedFacility: { en: "Now say the facility name, for example “facility City Hospital”, or choose it on screen. Then press Submit yourself.", hi: "अब अस्पताल का नाम बोलें, जैसे “अस्पताल सिटी हॉस्पिटल”, या स्क्रीन पर चुनें। फिर सबमिट ख़ुद दबाएँ।", te: "ఇప్పుడు ఆసుపత్రి పేరు చెప్పండి, ఉదా. “ఆసుపత్రి సిటీ హాస్పిటల్”, లేదా స్క్రీన్‌పై ఎంచుకోండి. తర్వాత సబ్మిట్ మీరే నొక్కండి." },
+  bookingReview: { en: "Please check the details and press Submit yourself.", hi: "कृपया विवरण जाँचें और सबमिट ख़ुद दबाएँ।", te: "వివరాలు సరిచూసి సబ్మిట్ మీరే నొక్కండి." },
+  facilityNotFound: { en: "I couldn't match that facility. Say its name again, or choose it from the list on screen.", hi: "मुझे वह अस्पताल नहीं मिला। नाम फिर बोलें, या स्क्रीन की सूची से चुनें।", te: "ఆ ఆసుపత్రి దొరకలేదు. పేరు మళ్ళీ చెప్పండి, లేదా స్క్రీన్‌లోని జాబితా నుండి ఎంచుకోండి." },
+  notesRejected: { en: "I can't put personal ID numbers in notes. Please type a short note yourself.", hi: "नोट में पहचान संख्या नहीं डाल सकती। कृपया छोटा नोट ख़ुद लिखें।", te: "నోట్స్‌లో గుర్తింపు నంబర్లు పెట్టలేను. దయచేసి చిన్న నోట్ మీరే రాయండి." },
   scrolled: { en: "Scrolled {dir}.", hi: "{dir} स्क्रॉल किया।", te: "{dir} స్క్రోల్ చేశాను." },
   scrollLimit: { en: "You're already at the {edge} of the page.", hi: "आप पहले से पेज के {edge} पर हैं।", te: "మీరు ఇప్పటికే పేజీ {edge} ఉన్నారు." },
   goingBack: { en: "Going back.", hi: "पीछे जा रही हूँ।", te: "వెనక్కి వెళ్తున్నాను." },
@@ -125,6 +130,8 @@ export const FIELD_LABELS: Record<string, Record<Lang, string>> = {
   voiceResponses: { en: "voice responses", hi: "आवाज़ में जवाब", te: "వాయిస్ సమాధానాలు" },
   department: { en: "department", hi: "विभाग", te: "విభాగం" },
   preferredDate: { en: "preferred date", hi: "पसंदीदा तारीख", te: "ఇష్టమైన తేదీ" },
+  facility: { en: "facility", hi: "अस्पताल / केंद्र", te: "ఆసుపత్రి / కేంద్రం" },
+  notes: { en: "notes", hi: "नोट", te: "నోట్స్" },
 };
 
 export const VALUE_LABELS: Record<string, Record<Lang, string>> = {

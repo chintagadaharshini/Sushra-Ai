@@ -231,6 +231,27 @@ export async function executeIntent(intent: Intent, deps: ExecDeps): Promise<Tur
       if (p.booking) {
         const formReady = await deps.waitFor(() => Boolean(deps.forms.get("appointment-request")), 4000);
         if (!formReady) return ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+        // Details said in the same sentence are filled straight into the form. Nothing is saved:
+        // the person still reviews the form and presses Submit themselves.
+        const form = deps.forms.get("appointment-request")!;
+        const filled: string[] = [];
+        if (p.department && validFieldValue("department", p.department)) {
+          form.setField("department", p.department);
+          filled.push(`${FIELD_LABELS.department[lang]}: ${p.department}`);
+        }
+        if (p.preferredDate && validFieldValue("preferredDate", p.preferredDate)) {
+          form.setField("preferredDate", p.preferredDate);
+          filled.push(`${FIELD_LABELS.preferredDate[lang]}: ${formatDate(p.preferredDate, lang)}`);
+        }
+        const fac = p.facilityQuery ? form.resolve?.("facility", p.facilityQuery) : undefined;
+        if (fac) {
+          form.setField("facility", fac.value);
+          filled.push(`${FIELD_LABELS.facility[lang]}: ${fac.label}`);
+        }
+        if (filled.length > 0) {
+          deps.api.audit("VOICE_FORM_FILL", "SUCCESS");
+          return ok(t(lang, "bookingFilled", { value: filled.join(", "), next: t(lang, fac ? "bookingReview" : "bookingNeedFacility") }), lang, { ...base, tone: "success" });
+        }
         return ok(t(lang, "openingBooking"), lang, base);
       }
       return ok(t(lang, "openingAppointments"), lang, base);
@@ -480,6 +501,8 @@ const FIELD_FORM: Record<FormField, FormId> = {
   voiceResponses: "preferences",
   department: "appointment-request",
   preferredDate: "appointment-request",
+  facility: "appointment-request",
+  notes: "appointment-request",
 };
 
 export function displayValue(field: FormField, value: string | boolean, lang: Lang): string {
@@ -503,6 +526,10 @@ function validFieldValue(field: FormField, value: unknown): boolean {
       return (DEPARTMENTS as readonly string[]).includes(String(value));
     case "preferredDate":
       return /^\d{4}-\d{2}-\d{2}$/.test(String(value));
+    case "facility":
+      return typeof value === "string" && value.trim().length > 0 && value.length <= 200;
+    case "notes":
+      return typeof value === "string" && value.trim().length > 0 && value.length <= 300 && !containsSensitive(value);
   }
 }
 
@@ -514,13 +541,21 @@ function proposeFieldChange(intent: Intent, deps: ExecDeps): TurnResult {
   if (formId === "appointment-request" && !deps.forms.get("appointment-request")) {
     return ok(t(lang, "formNotAvailable"), lang, { intent: intent.type, tone: "warning" });
   }
+  let fieldValue: string | boolean = value;
+  let shown = displayValue(field, value, lang);
+  if (field === "facility") {
+    const hit = deps.forms.get("appointment-request")?.resolve?.("facility", String(value));
+    if (!hit) return ok(t(lang, "facilityNotFound"), lang, { intent: intent.type, tone: "warning" });
+    fieldValue = hit.value;
+    shown = hit.label;
+  }
   const pending: PendingConfirm = {
     kind: "confirm",
     formId,
     field,
-    value,
+    value: fieldValue,
     displayField: FIELD_LABELS[field][lang],
-    displayValue: displayValue(field, value, lang),
+    displayValue: shown,
     previousDisplay: deps.forms.get(formId)?.getDisplay(field),
   };
   deps.setCtx({ pending });

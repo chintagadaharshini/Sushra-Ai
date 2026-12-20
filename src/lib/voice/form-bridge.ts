@@ -12,6 +12,8 @@ export interface FormBridge {
   getDisplay(field: FormField): string | undefined;
   /** Update React form state (and highlight the field) */
   setField(field: FormField, value: string | boolean): void;
+  /** Optional: match free speech to a real option (e.g. a facility name). Undefined = no match. */
+  resolve?(field: FormField, spoken: string): { value: string; label: string } | undefined;
   /**
    * Persist a single permitted field. Must resolve with the server-confirmed
    * value, or reject. Forms that require a human to submit omit this.
