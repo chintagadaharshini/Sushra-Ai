@@ -24,7 +24,7 @@ A voice-first digital health platform for **patients**, **doctors** and **ASHA w
 
 **Theme 03 — HealthTech & Bio-Innovation**
 
-[Live Demo](#-live-demo) · [Demo Logins](#-demo-login-credentials) · [Screenshots](#-screenshots) · [Run Locally](#-installation-and-setup) · [Limitations](#-implemented-features-and-current-limitations)
+[Live Demo](#-live-demo) · [Requirements](#-requirements-r1-to-r5-and-nfr) · [Evidence](EVIDENCE.md) · [Demo Logins](#-demo-login-credentials) · [Screenshots](#-screenshots) · [Run Locally](#-installation-and-setup) · [Limitations](#-implemented-features-and-current-limitations)
 
 </div>
 
@@ -70,6 +70,41 @@ All three roles use the **same voice assistant** (bottom-right button, or **Alt 
 
 Docs: [Architecture](docs/ARCHITECTURE.md) · [Security & AI safety](docs/SECURITY_AND_AI_SAFETY.md) · [Test results](docs/TEST_RESULTS.md) · [Demo script](docs/HACKATHON_DEMO.md) · [Roadmap](docs/FEATURE_ROADMAP.md) · [Research mapping](docs/RESEARCH_FINDINGS.md) · [Known limitations](docs/KNOWN_LIMITATIONS.md)
 
+---
+
+## 🧩 Requirements (R1 to R5 and NFR)
+
+Each requirement has its own folder at the repository root. The folder holds a short description, a map of where the code lives (`FILES.md`) and any requirement-specific documents. The application code stays in `src/`, `voice-agent/`, `prisma/`, `tests/` and `e2e/`, so nothing is duplicated. Results for every requirement are collected in **[EVIDENCE.md](EVIDENCE.md)**.
+
+| | Requirement | What exists on `main` | Folder |
+|---|---|---|---|
+| **R1** | Multilingual voice workflow for ASHA workers | Voice commands in English, Telugu and Hindi to open patient records, add home visits and set reminders. Intent detection and slot extraction. Confirmation before saving. Seeded workspace of 25 patients | [R1/](R1/R1.md) |
+| **R2** | Health trends | Charts for all 19 parser-supported lab tests and home readings, grouped filters, units never mixed, consent-checked care-team view | [R2/](R2/R2.md) |
+| **R3** | Secure QR sharing and encryption | Time-limited, revocable QR links for a doctor, with every view audited. AES-256-GCM encryption of stored record content | [R3/](R3/R3.md) |
+| **R4** | Roles, audit log and rate limits | Administrator role and read-only audit console. Central 401/403 checks. Validation errors. Per-user rate limits | [R4/](R4/R4.md) |
+| **R5** | Languages and accessibility | Telugu and Hindi on every screen, read-aloud, 360 px layout, five-step introduction, WCAG 2.1 A/AA scan | [R5/](R5/R5.md) |
+| **NFR** | Non-functional qualities | Security, privacy, AI and clinical safety, reliability, performance, accessibility, portability, data integrity, interoperability | [NFR/](NFR/NFR.md) |
+
+### R1 · Multilingual voice workflow
+Select a patient by list number or name, add a home visit (BP, weight, sugar, notes) and set a reminder by voice, e.g. *"రోగి నంబర్ 20 ఎంచుకో"*, *"add visit BP 130 over 85 weight 62 kg"*, *"कल सुबह 10 बजे बीपी जांच की याद दिलाना"*. Nothing is saved until the confirmation card is answered **Yes**. The demo ASHA account has 26 patients (25 seeded for R1). Text-command benchmark: intent 40/40, slots 60/60. Live-speech accuracy has not been measured. → [R1/R1.md](R1/R1.md)
+
+### R2 · Health trends
+Lab results and home readings over time, filtered by group (blood sugar, blood count, cholesterol, thyroid, kidney and others), with each point linked to its original report. Doctors and ASHA workers see a patient's trends only while consent is active. → [R2/R2.md](R2/R2.md)
+
+### R3 · Secure QR sharing and encryption
+A patient shares chosen records with a doctor through a QR link that expires or can be revoked, and sees who viewed what. Record content, lab values and uploaded files are encrypted at rest. → [R3/R3.md](R3/R3.md)
+
+### R4 · Roles, audit log and rate limits
+An administrator reviews an audit log that holds no health data. Every API checks the role (401/403), validates input (400) and applies per-user rate limits (429). → [R4/R4.md](R4/R4.md)
+
+### R5 · Languages and accessibility
+Every screen in English, Telugu and Hindi, key results read aloud, phone-width layout and a replayable introduction. → [R5/R5.md](R5/R5.md)
+
+### NFR · Non-functional requirements
+Where the existing security, safety, reliability, performance, accessibility and portability work lives, and how far each part has been verified. → [NFR/NFR.md](NFR/NFR.md)
+
+---
+
 ## ✨ Key Features
 
 ### 🧑‍🦳 Patient
@@ -95,6 +130,7 @@ Docs: [Architecture](docs/ARCHITECTURE.md) · [Security & AI safety](docs/SECURI
 - **Assisted registration** — register a patient with just a mobile number (no email), after recording the patient's consent. A temporary password is generated for the patient's first sign-in.
 - **Home visits** — record BP, weight, blood sugar and notes; the visit appears in the patient's own records.
 - Voice commands in Telugu and Hindi, e.g. *"కొత్త రోగిని నమోదు చేయి"* (register a new patient).
+- **Voice workflow (R1)** — select a patient, add a home visit and set a reminder by voice in English, Telugu or Hindi, always confirmed before saving. See [R1](R1/R1.md).
 
 ### 🎙️ Voice assistant (all roles)
 - **Browser voice** — Web Speech API (te-IN / hi-IN / en-IN) with a deterministic trilingual intent engine. **Works with no API keys.**

@@ -67,7 +67,7 @@ What actually happened, in order. Every number is from a real run. If something 
 
 ## 2026-12-20: R5 Telugu and Hindi, voice output, small phones
 
-- Claude Code wrote the R5 code, translations and tests at the team's request, and committed and pushed them from codegen2346's computer. See [R5.md](R5.md).
+- Claude Code wrote the R5 code, translations and tests at the team's request, and committed and pushed them from codegen2346's computer. See [R5.md](../R5/R5.md).
 - **The Hindi and Telugu text has not been reviewed by a native speaker yet.**
 
 | Check (local, 2026-12-20) | Result |
