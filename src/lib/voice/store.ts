@@ -121,7 +121,10 @@ interface AssistantState {
   setTtsNotice(n?: string): void;
   setOpen(open: boolean): void;
   setStatus(s: AssistantStatus): void;
+  /** The person chose a language for the assistant; the website language is separate and does not change. */
   setLang(l: Lang): void;
+  /** False until then: the assistant starts in the website's language. */
+  langChosen: boolean;
   setVoiceOn(v: boolean): void;
   setInterim(t: string): void;
   addMessage(m: Omit<ChatMessage, "id">): string;
@@ -142,6 +145,7 @@ export const useAssistant = create<AssistantState>((set) => ({
   open: false,
   status: "idle",
   lang: "en",
+  langChosen: false,
   voiceOn: true,
   interim: "",
   messages: [],
@@ -161,7 +165,7 @@ export const useAssistant = create<AssistantState>((set) => ({
   setTtsNotice: (ttsNotice) => set({ ttsNotice }),
   setOpen: (open) => set({ open }),
   setStatus: (status) => set({ status }),
-  setLang: (lang) => set({ lang }),
+  setLang: (lang) => set({ lang, langChosen: true }),
   setVoiceOn: (voiceOn) => set({ voiceOn }),
   setInterim: (interim) => set({ interim }),
   addMessage: (m) => {

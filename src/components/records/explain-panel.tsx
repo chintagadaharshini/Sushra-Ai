@@ -11,10 +11,9 @@ import type { Explanation } from "@/lib/explain";
 import { cn } from "@/lib/utils";
 
 export function ExplainPanel({ recordId, llmAvailable, isLab }: { recordId: string; llmAvailable: boolean; isLab: boolean }) {
-  const { tr, tx } = useI18n();
+  const { tr, tx, uiLang } = useI18n();
   const fromVoice = useAssistant((s) => s.explanations[recordId]);
   const setExplanation = useAssistant((s) => s.setExplanation);
-  const assistantLang = useAssistant((s) => s.lang);
   const [loading, setLoading] = useState<Lang | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [useAi, setUseAi] = useState(false);
@@ -51,7 +50,7 @@ export function ExplainPanel({ recordId, llmAvailable, isLab }: { recordId: stri
       <CardContent>
         <div className="flex flex-wrap gap-2">
           {LANGS.map((l) => (
-            <Button key={l} variant={l === assistantLang ? "primary" : "outline"} size="sm" onClick={() => run(l)} disabled={loading !== null} data-testid={`explain-${l}`}>
+            <Button key={l} variant={l === uiLang ? "primary" : "outline"} size="sm" onClick={() => run(l)} disabled={loading !== null} data-testid={`explain-${l}`}>
               {loading === l ? <Loader2 className="animate-spin" /> : null}
               {LANG_META[l].native}
             </Button>

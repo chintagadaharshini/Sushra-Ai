@@ -10,7 +10,7 @@ import { LanguageSwitch } from "./language-switch";
 import { Onboarding } from "./onboarding";
 import { VoiceAssistant } from "@/components/assistant/voice-assistant";
 import { useAssistant } from "@/lib/voice/store";
-import { ROLE_LABEL, type AccountRole, type TextScale } from "@/lib/domain";
+import { LANGS, ROLE_LABEL, type AccountRole, type TextScale } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 const NAV_BY_ROLE: Record<AccountRole, { href: string; label: MessageKey; icon: typeof LayoutDashboard }[]> = {
@@ -61,12 +61,12 @@ export function applyDisplayPrefs(p: { textScale?: string; highContrast?: boolea
 }
 
 export function AppShell({ user, prefs, children }: { user: { id: string; displayName: string; fullName: string; role: AccountRole }; prefs: ShellPrefs; children: React.ReactNode }) {
-  const { tr, tx, uiLang, setUiLang } = useI18n();
+  const { tr, tx, uiLang } = useI18n();
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [q, setQ] = useState("");
-  const { setLang, setPathname, setVoiceOn, setOpen, setRole } = useAssistant();
+  const { setPathname, setVoiceOn, setOpen, setRole } = useAssistant();
   const NAV = NAV_BY_ROLE[user.role];
 
   // Initial preferences (once per session)
@@ -77,12 +77,23 @@ export function AppShell({ user, prefs, children }: { user: { id: string; displa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // One language everywhere: the assistant follows the screen, and "switch to Hindi" (spoken or
-  // chosen in the assistant panel) changes the screen too.
-  useEffect(() => setLang(uiLang), [uiLang, setLang]);
-  useEffect(() => useAssistant.subscribe((s, prev) => {
-    if (s.lang !== prev.lang && s.lang !== uiLang) setUiLang(s.lang);
-  }), [uiLang, setUiLang]);
+  // The assistant and the website have separate languages. The assistant starts in the website's
+  // language; once the person picks one in the assistant, it is remembered (per account on this
+  // device) and neither switch affects the other.
+  useEffect(() => {
+    const key = `sushra-assistant-lang:${user.id}`;
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(key); } catch { /* storage blocked: chosen again next time */ }
+    const lang = LANGS.find((l) => l === saved);
+    useAssistant.setState(lang ? { lang, langChosen: true } : { langChosen: false });
+    return useAssistant.subscribe((s, prev) => {
+      if (!s.langChosen || (s.lang === prev.lang && prev.langChosen)) return;
+      try { localStorage.setItem(key, s.lang); } catch { /* as above */ }
+    });
+  }, [user.id]);
+  useEffect(() => {
+    if (!useAssistant.getState().langChosen) useAssistant.setState({ lang: uiLang });
+  }, [uiLang, user.id]);
 
   useEffect(() => {
     setPathname(pathname);

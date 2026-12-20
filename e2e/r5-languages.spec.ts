@@ -183,3 +183,40 @@ for (const [lang, command, label] of [["te", "నా హెల్త్ రి�
     await expect(panel.getByText(command, { exact: true })).toBeVisible();
   });
 }
+
+test("the assistant and the website have separate languages", async ({ page }) => {
+  await login(page);
+  const html = page.locator("html");
+  const panel = page.locator("[data-assistant-panel]");
+  const site = (name: RegExp) => page.getByRole("banner").getByRole("button", { name }).click();
+  const assistant = (name: string) => panel.getByRole("button", { name, exact: true });
+
+  // Until a language is picked in the assistant, it starts in the website's language.
+  await site(/తెలుగు/);
+  await expect(html).toHaveAttribute("lang", "te-IN");
+  await page.getByRole("button", { name: MESSAGES["Open voice assistant"][1] }).click();
+  await expect(assistant("తెలుగు")).toHaveAttribute("aria-pressed", "true");
+
+  // Tapped in the assistant: the website stays in Telugu.
+  await assistant("हिन्दी").click();
+  await expect(assistant("हिन्दी")).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(1000);
+  await expect(html).toHaveAttribute("lang", "te-IN");
+
+  // Spoken or typed "switch to English": also only the assistant.
+  await panel.getByRole("textbox").fill("Switch to English");
+  await panel.getByRole("textbox").press("Enter");
+  await expect(assistant("English")).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(1000);
+  await expect(html).toHaveAttribute("lang", "te-IN");
+
+  // Both are kept after a reload, and the website switch leaves the assistant alone.
+  await page.reload();
+  await page.getByRole("button", { name: MESSAGES["Open voice assistant"][1] }).click();
+  await expect(assistant("English")).toHaveAttribute("aria-pressed", "true");
+  await panel.getByRole("button", { name: MESSAGES["Minimise assistant"][1] }).click();
+  await site(/हिन्दी/);
+  await expect(html).toHaveAttribute("lang", "hi-IN");
+  await page.getByRole("button", { name: MESSAGES["Open voice assistant"][0] }).click();
+  await expect(assistant("English")).toHaveAttribute("aria-pressed", "true");
+});

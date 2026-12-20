@@ -72,7 +72,9 @@ function ProfileDetails({ me }: { me: Me }) {
 }
 
 export default function ProfilePage() {
-  const { tr, uiLang, tx } = useI18n();
+  const { tr, uiLang, setUiLang, tx } = useI18n();
+  const uiLangRef = useRef(uiLang);
+  uiLangRef.current = uiLang;
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [form, setForm] = useState<Prefs | null>(null);
@@ -105,6 +107,8 @@ export default function ProfilePage() {
     const { preferences } = (await res.json()) as { preferences: Prefs };
     setMe((m) => (m ? { ...m, preferences } : m));
     setForm(preferences);
+    // The form changes the website language; a spoken change only the saved preference and the assistant.
+    if (patch.preferredLanguage) setUiLang(channel === "UI" ? preferences.preferredLanguage : uiLangRef.current);
     afterSave(preferences);
     return preferences;
   };
@@ -140,8 +144,7 @@ export default function ProfilePage() {
     if (!Object.keys(patch).length) return setStatus({ ok: true, text: tr("Nothing to save — no changes.") });
     setSaving(true);
     try {
-      const saved = await persist(patch, "UI");
-      if (patch.preferredLanguage) setLang(saved.preferredLanguage);
+      await persist(patch, "UI");
       setStatus({ ok: true, text: tr("Preferences saved.") });
     } catch (err) {
       setStatus({ ok: false, text: (err as Error).message });
