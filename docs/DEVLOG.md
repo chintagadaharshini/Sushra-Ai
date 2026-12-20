@@ -78,3 +78,9 @@ What actually happened, in order. Every number is from a real run. If something 
 
 - Found while testing: in Hindi and Telugu the assistant closed when its text box was tapped. Fixed, with a test.
 - Not tested: a physical phone, a screen reader.
+
+## 2026-12-20: NFR performance, automated tests and one-command setup
+
+- Claude Code wrote this work at the team's request, on codegen2346's computer. Results and limits: [NFR/PERFORMANCE_AND_TESTS.md](../NFR/PERFORMANCE_AND_TESTS.md).
+- Two small changes to the app: a blood count with a sugar value is filed as a blood test, and QR links can be made with a production build on `http://localhost`.
+- Not tested: the Docker files (no Docker on the laptop) and real speech timing (the Sarvam account had no credits).

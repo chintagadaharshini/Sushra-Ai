@@ -94,7 +94,9 @@ export async function confirmUpload(opts: { patientId: string; userId: string; u
   if (up.status === "DISCARDED") throw new ApiError(409, "This upload was discarded.", "DISCARDED");
   const { input } = opts;
   const codes = input.rows.map((r) => r.code);
-  const category = codes.map((c) => CATEGORY_BY_CODE[c]).find(Boolean) ?? "blood_test";
+  // A blood count makes it a "blood test", even when a sugar or cholesterol row is printed with it.
+  const hasBloodCount = codes.some((c) => ["HGB", "WBC", "RBC", "PLT"].includes(c));
+  const category = (hasBloodCount ? undefined : codes.map((c) => CATEGORY_BY_CODE[c]).find(Boolean)) ?? "blood_test";
   const outOfRange = input.rows.filter((r) => r.value !== null && ((r.refLow !== null && r.value < r.refLow) || (r.refHigh !== null && r.value > r.refHigh))).length;
   const record = await prisma.$transaction(async (tx) => {
     const rec = await tx.healthRecord.create({

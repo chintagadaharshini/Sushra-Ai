@@ -27,7 +27,9 @@ export async function createLink(req: Request, patientId: string, createdById: s
   requireScreen(req);
   const { recordIds, minutes } = input.parse(await readRequestJson(req));
   const base = new URL(process.env.APP_BASE_URL || "http://localhost:3000");
-  if (base.protocol !== "https:" && (process.env.NODE_ENV === "production" || base.protocol !== "http:"))
+  // Plain http is for development, or for a production build someone runs on their own computer on purpose.
+  const ownComputer = Boolean(process.env.APP_BASE_URL) && ["localhost", "127.0.0.1"].includes(base.hostname);
+  if (base.protocol !== "https:" && (base.protocol !== "http:" || (process.env.NODE_ENV === "production" && !ownComputer)))
     throw new ApiError(503, "Configure an HTTPS APP_BASE_URL.");
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + minutes * 60000);

@@ -1,6 +1,7 @@
 import { buildTrends } from "../../src/server/health-timeline";
 import { test, expect, vi, afterEach } from "vitest";
 import { randomBytes } from "node:crypto";
+import { assertTestDatabase } from "../setup/test-db";
 import { seal, unseal } from "../../src/server/record-cipher";
 import { prisma } from "../../src/server/db";
 import { digest, view } from "../../src/server/share";
@@ -33,14 +34,7 @@ test("randomized encryption authenticates bytes and field labels", () => {
   );
 });
 test("doctor access, ownership, audit, expiry, revocation and throttling", async () => {
-  const url = new URL(process.env.DATABASE_URL!);
-  if (
-    url.hostname !== "127.0.0.1" ||
-    url.port !== "55432" ||
-    url.pathname !== "/sushra_regression" ||
-    url.search
-  )
-    throw Error("Requires isolated sushra_regression");
+  assertTestDatabase(process.env.DATABASE_URL!);
   vi.stubEnv("APP_BASE_URL", "https://example.invalid");
   const patient = await prisma.user.findUniqueOrThrow({
     where: { email: "lakshmi@sushra.in" },
@@ -128,14 +122,7 @@ test("doctor access, ownership, audit, expiry, revocation and throttling", async
 }, 30000);
 
 test("stored upload, extraction, note and numeric lab use ciphertext", async () => {
-  const target = new URL(process.env.DATABASE_URL!);
-  if (
-    target.hostname !== "127.0.0.1" ||
-    target.port !== "55432" ||
-    target.pathname !== "/sushra_regression" ||
-    target.search
-  )
-    throw Error("Local test database required");
+  assertTestDatabase(process.env.DATABASE_URL!);
   const user = await prisma.user.findUniqueOrThrow({
     where: { email: "lakshmi@sushra.in" },
     include: { profile: true },

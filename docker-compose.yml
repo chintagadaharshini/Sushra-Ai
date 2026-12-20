@@ -1,0 +1,64 @@
+# One command: `docker compose up` → http://localhost:3000
+# With the optional Studio voice agent (needs SARVAM_API_KEY and GROQ_API_KEY in voice-agent/.env):
+#   docker compose --profile voice up
+# Nothing to configure first: secrets are generated on the first start and kept in a volume.
+# Delete everything, including the data: docker compose down --volumes
+name: sushra-ai
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres # reachable only inside this compose network (no published port)
+      POSTGRES_DB: sushra
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sushra"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/sushra
+      APP_BASE_URL: http://localhost:${WEB_PORT:-3000}
+      SHARE_DEMO_MINUTE: ${SHARE_DEMO_MINUTE:-false}
+      VOICE_AGENT_URL: http://voice-agent:7860
+      VOICE_AGENT_PUBLIC_URL: http://localhost:7860 # the address the browser uses
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    volumes:
+      - secrets:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+
+  voice-agent:
+    profiles: ["voice"]
+    build: ./voice-agent
+    depends_on:
+      web:
+        condition: service_healthy
+    env_file:
+      - path: voice-agent/.env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: "7860"
+    ports:
+      - "127.0.0.1:7860:7860"
+    volumes:
+      - secrets:/data:ro
+
+volumes:
+  db-data:
+  secrets:

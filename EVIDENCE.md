@@ -19,7 +19,7 @@ Screenshot and demo-video fields are left blank on purpose. They will be filled 
 | [R3 · Secure QR sharing and encryption](#r3--secure-qr-sharing-and-encryption) | Yes | 🟡 1 of 3 unit tests run here (2 need a separate database). 📝 Team-recorded checks |
 | [R4 · Roles, audit log and rate limits](#r4--roles-audit-log-and-rate-limits) | Yes | ✅ 17/17 unit tests |
 | [R5 · Languages and accessibility](#r5--languages-and-accessibility) | Yes | ✅ Unit tests. 📝 Team-recorded browser, axe and Lighthouse results |
-| [NFR · Non-functional](#nfr--non-functional-requirements) | Existing work grouped | Mixed. See the section |
+| [NFR · Performance, tests, one-command setup](#nfr--non-functional-requirements) | Yes | ✅ Performance, coverage, main flow, `npm run up`. ⬜ Live speech timing, Docker |
 
 ---
 
@@ -298,12 +298,17 @@ Description: [NFR/NFR.md](NFR/NFR.md). Files: [NFR/FILES.md](NFR/FILES.md).
 | NFR-02 | Abuse protection | `r4-access.test.ts`, `security.test.ts` | Passed | ✅ | | |
 | NFR-03 | AI and clinical safety | `explain.test.ts`, `executor.test.ts`, `r1-executor.test.ts`, `health-diary.test.ts`, `voice-agent/tests/test_actions.py` | Passed | ✅ | | |
 | NFR-04 | Reliability | `http-reliability.test.ts`, `e2e/audit-delivery.spec.ts` | Unit 6/6 passed. Browser test not run | 🟡 | | |
-| NFR-05 | Performance | `r1-executor.test.ts`, `e2e/r1-asha-voice.spec.ts` | Browser median 29–33 ms, max 59 ms. Executor median 0.33 ms. Speech-to-text time not included | ✅ | | |
+| NFR-05 | Performance: voice action under 4 s | `npm run perf`, `e2e/r1-asha-voice.spec.ts` | 90 voice actions in 3 languages, including database saves: median 43 ms, slowest 519 ms. Speech-to-text time not included | ✅ app · ⬜ live speech | | |
 | NFR-06 | Accessibility and usability | `r5-i18n.test.ts`, `e2e/r5-languages.spec.ts` | See R5 | ✅ unit · 📝 browser | | |
 | NFR-07 | Portability and offline use | `voice-agent/tests/test_local_stt.py` | Passed (decoder mocked). Offline launcher not run | 🟡 | | |
 | NFR-08 | Data integrity and recovery | `reminders.test.ts`; workspace seed re-run | Seed idempotent (counts unchanged after two re-runs) | ✅ | | |
 | NFR-09 | Interoperability | `e2e/scenarios.spec.ts`, `access-control.test.ts` (ABDM stub refuses) | Stub test passed. FHIR browser scenario not run | 🟡 | | |
 | NFR-10 | Maintainability | `tsc --noEmit`, `next build` | Both passed | ✅ | | |
+| NFR-11 | Automated tests, coverage ≥ 60% | `npm test` | 342/342. Statements 78.9%, branches 69.9%, functions 79.4%, lines 82.3% | ✅ | | |
+| NFR-12 | Main user flow, end to end | `tests/integration/main-flow.test.ts` | 13/13 | ✅ | | |
+| NFR-13 | One-command setup | `npm run up`, `docker compose up` | `npm run up`: clean clone to running app in 6 min 17 s. Docker files not run yet | ✅ `npm run up` · ⬜ Docker | | |
+
+Details: [NFR/PERFORMANCE_AND_TESTS.md](NFR/PERFORMANCE_AND_TESTS.md).
 
 ---
 

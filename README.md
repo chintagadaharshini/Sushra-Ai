@@ -83,7 +83,7 @@ Each requirement has its own folder at the repository root. The folder holds a s
 | **R3** | Secure QR sharing and encryption | Time-limited, revocable QR links for a doctor, with every view audited. AES-256-GCM encryption of stored record content | [R3/](R3/R3.md) |
 | **R4** | Roles, audit log and rate limits | Administrator role and read-only audit console. Central 401/403 checks. Validation errors. Per-user rate limits | [R4/](R4/R4.md) |
 | **R5** | Languages and accessibility | Telugu and Hindi on every screen, read-aloud, 360 px layout, five-step introduction, WCAG 2.1 A/AA scan | [R5/](R5/R5.md) |
-| **NFR** | Non-functional qualities | Security, privacy, AI and clinical safety, reliability, performance, accessibility, portability, data integrity, interoperability | [NFR/](NFR/NFR.md) |
+| **NFR** | Performance, tests and one-command setup | `npm run perf`, `npm test` with a coverage minimum, `docker compose up` or `npm run up`. Also security, privacy, AI and clinical safety, reliability, performance, accessibility, portability, data integrity, interoperability | [NFR/](NFR/NFR.md) |
 
 ### R1 · Multilingual voice workflow
 Select a patient by list number or name, add a home visit (BP, weight, sugar, notes) and set a reminder by voice, e.g. *"రోగి నంబర్ 20 ఎంచుకో"*, *"add visit BP 130 over 85 weight 62 kg"*, *"कल सुबह 10 बजे बीपी जांच की याद दिलाना"*. Nothing is saved until the confirmation card is answered **Yes**. The demo ASHA account has 26 patients (25 seeded for R1). Text-command benchmark: intent 40/40, slots 60/60. Live-speech accuracy has not been measured. → [R1/R1.md](R1/R1.md)
@@ -264,6 +264,29 @@ flowchart LR
 
 ## ⚙️ Installation and Setup
 
+### 🚀 One command
+
+Clone the project, then use **either** command. Nothing needs to be configured first.
+
+```powershell
+git clone https://github.com/chintagadaharshini/Sushra-Ai.git
+cd Sushra-Ai
+
+docker compose up     # needs only Docker
+# or
+npm run up            # needs only Node.js 20+ (no Docker, no PostgreSQL)
+```
+
+Open **http://localhost:3000** and sign in with a [demo account](#-demo-login-credentials). The first start takes several minutes (it downloads packages and builds the app); later starts take under a minute.
+
+Both commands create random secrets, prepare the database, load the demo data **only if the database is empty**, and start the production build. `npm run up` writes the secrets to `.env` (an existing `.env` is never changed) and, if that `.env` was created by it, runs its own PostgreSQL 16 inside `.local/` on port 55433. Stop with **Ctrl+C**.
+
+- Another port: `WEB_PORT=8080 docker compose up`, or set `PORT` before `npm run up`.
+- With Studio voice: put `SARVAM_API_KEY` and `GROQ_API_KEY` in `voice-agent/.env`, then `docker compose --profile voice up`. Without Docker, start the agent as in [Studio voice agent](#2-studio-voice-agent-optional--needs-sarvam--groq-keys).
+- On Windows, run `npm run up` from a normal window, not "Run as administrator" (PostgreSQL refuses administrator accounts).
+
+The steps below are for setting everything up by hand.
+
 ### Prerequisites
 | Tool | Version | Needed for |
 |---|---|---|
@@ -312,8 +335,7 @@ npm run setup
 > node scripts/apply-migrations-offline.mjs
 > npm run db:seed
 > ```
-> Unit tests use a separate database: create it once with `docker exec sushra-db createdb -U postgres sushra_test`
-> and set `TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/sushra_test`.
+> `npm test` starts its own test database. To use yours instead, set `TEST_DATABASE_URL` (the name must end in `_test`; it is wiped on every run).
 > Reset the demo data at any time with `npm run db:seed`.
 
 ---
@@ -328,11 +350,16 @@ Copy the provided templates — **never commit your real `.env` files** (they ar
 |---|---|---|
 | `DATABASE_URL` | ✅ | PostgreSQL connection string, e.g. `postgresql://postgres:postgres@localhost:5432/sushra` |
 | `SESSION_SECRET` | ✅ | Long random string used to sign session cookies |
+| `DATA_ENCRYPTION_KEY` | ✅ | 32 random bytes in base64 that encrypt stored health records. **Keep it:** saved records cannot be read without it. Create one: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `APP_BASE_URL` | for QR sharing | Address put in QR links. Must be `https://…` in production, except `http://localhost:<port>` on your own computer |
+| `SHARE_DEMO_MINUTE` | optional | `true` adds a 1-minute expiry choice for QR links (for demos). Default `false` |
+| `PORT` | optional | Web server port. Default `3000` |
 | `DATA_MODE` | optional | `local` (default) or `abdm_sandbox` (stub — fails safely, see limitations) |
 | `ABDM_BASE_URL`, `ABDM_CLIENT_ID`, `ABDM_CLIENT_SECRET` | optional | Reserved for a future ABDM sandbox integration |
 | `ABDM_HIU_ID` | optional | Reserved; not read by the current code |
 | `ANTHROPIC_API_KEY`, `LLM_MODEL` | optional | LLM fallback for unusual phrasings and AI-worded explanations (consent-gated, server-side only) |
 | `VOICE_AGENT_URL` | optional | Studio voice agent address. Default `http://127.0.0.1:7860` |
+| `VOICE_AGENT_PUBLIC_URL` | optional | Voice agent address as seen by the browser, if different from `VOICE_AGENT_URL` |
 | `VOICE_AGENT_SHARED_SECRET` | optional | Must equal the same variable in `voice-agent/.env` |
 | `NEXT_PUBLIC_PIPECAT_MEDIA_MANAGER` | optional | `daily` uses Daily's device manager instead of the default WebAudio recorder/player |
 
@@ -390,14 +417,21 @@ Restart `npm run dev`, open the assistant, choose **Studio voice · Sarvam**, ta
 
 > If PowerShell blocks `activate`, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` in that window first.
 
-### 3. Tests (optional)
+### 3. Tests and performance
 
 ```powershell
+npm test                   # all unit + integration tests with coverage (starts its own test database)
+npm run perf               # voice-action and API timing; fails if a voice action takes 4 s or more
+npm run perf -- --speech   # also real speech through Studio voice (agent running, Sarvam + Groq credits)
 npm run typecheck          # TypeScript
-npm test                   # Vitest unit/integration tests
 npm run e2e                # Playwright browser tests (first run: npx playwright install chromium)
 cd voice-agent; pytest -q  # Python tool-validation tests
 ```
+
+- `npm test` fails if coverage of the backend and logic (`src/server`, `src/lib`, `src/app/api`) drops below **60%**. Details: `coverage/index.html`. One file only: `npm test -- tests/integration`.
+- The main user journey (sign up → upload report → trend → QR share → doctor → ASHA worker → revoke → audit) is `tests/integration/main-flow.test.ts`.
+- `npm run perf` uses its own database and writes `perf-results/app.json`.
+- Results and limits: [NFR/PERFORMANCE_AND_TESTS.md](NFR/PERFORMANCE_AND_TESTS.md).
 
 ---
 

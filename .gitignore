@@ -26,3 +26,8 @@ __pycache__/
 *.log
 .DS_Store
 Thumbs.db
+
+# One-command setup, test coverage and performance output
+.local/
+coverage/
+perf-results/
