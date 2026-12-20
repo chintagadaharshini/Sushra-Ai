@@ -53,6 +53,8 @@ export interface PendingConfirm {
   visit?: PendingVisit;
   /** …or a reminder. */
   reminder?: PendingReminder;
+  /** …or sending the appointment request that is filled in on screen. */
+  submitForm?: "appointment-request";
   /** Extra lines shown on the confirmation card (one per value). */
   lines?: string[];
   displayField: string;

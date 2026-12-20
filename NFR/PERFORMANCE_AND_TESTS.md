@@ -7,7 +7,7 @@ Measured on 2026-12-20 in a clean clone on a Windows 11 laptop with little free 
 | Done when | How | Result |
 |---|---|---|
 | 1. Voice action under 4 seconds | `npm run perf` | ✅ Median 43 ms, slowest 519 ms (90 voice actions). Real speech not timed, see below |
-| 2. Tests cover the code (≥ 60%) and run with one command | `npm test` | ✅ 349 of 349 tests pass. Statements 78.9%, branches 69.7% |
+| 2. Tests cover the code (≥ 60%) and run with one command | `npm test` | ✅ 377 of 377 tests pass. Statements 80.0%, branches 70.8% |
 | 3. An end-to-end or integration test walks through the main flow | `tests/integration/main-flow.test.ts` | ✅ 13/13 |
 | 4. One-command setup and a README | `npm run up` or `docker compose up` | ✅ `npm run up`. ⬜ Docker files written but not run yet |
 

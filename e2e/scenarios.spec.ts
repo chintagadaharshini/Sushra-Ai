@@ -131,6 +131,26 @@ test("appointment booking: voice fills, only the human submits", async ({ page }
   expect(r.status()).toBe(403);
 });
 
+test("appointment booking: one sentence fills the form, nothing is sent before yes", async ({ page }) => {
+  const count = async () => (await (await page.request.get("/api/appointments")).json()).appointments.length as number;
+  const facility = (await (await page.request.get("/api/facilities")).json()).facilities[0] as { id: string; name: string };
+  const before = await count();
+  const sentence = `book cardiology tomorrow at ${facility.name}`;
+  await say(page, sentence);
+  await expect(page.getByTestId("appt-department")).toHaveValue("Cardiology");
+  await expect(page.getByTestId("appt-facility")).toHaveValue(facility.id);
+  await expect(panel(page).getByText(/Shall I submit it/).last()).toBeVisible();
+  expect(await count()).toBe(before);
+  await say(page, "no");
+  await expect(panel(page).getByText(/Shall I submit it/)).toHaveCount(1);
+  expect(await count()).toBe(before);
+  await say(page, `${sentence} please`);
+  await expect(panel(page).getByText(/Shall I submit it/)).toHaveCount(2);
+  await say(page, "yes");
+  await expect(panel(page).getByText(/Your appointment request has been sent/)).toBeVisible();
+  expect(await count()).toBe(before + 1);
+});
+
 test("access control: other patient's record is not reachable", async ({ page, browser }) => {
   const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const other = await ctx.newPage();

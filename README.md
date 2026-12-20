@@ -628,7 +628,7 @@ cd voice-agent; pytest -q  # Python tool-validation tests
 |---|---|
 | Isolated suite (no database) | 202 / 202 passed |
 | R1 benchmark | 38 / 38 passed · text intents 40/40 · slots 60/60 |
-| Full Vitest (`npm test`) | 349 / 349 passed · 78.9% of statements covered |
+| Full Vitest (`npm test`) | 377 / 377 passed · 80.0% of statements covered |
 | Playwright R1 voice workflow | 6 / 6 passed, two consecutive runs |
 | Voice agent pytest | 24 / 24 passed |
 | `tsc --noEmit` · `next build` | pass · pass |

@@ -13,6 +13,7 @@ import { TryCommand } from "@/components/app/try-command";
 import { formRegistry } from "@/lib/voice/form-bridge";
 import { useAssistant } from "@/lib/voice/store";
 import { LANG_META, DEPARTMENTS, cityName, formatDate } from "@/lib/domain";
+import { matchFacility } from "@/lib/voice/phonetic";
 import type { FacilityDTO } from "@/server/abdm/types";
 import { cn } from "@/lib/utils";
 
@@ -41,12 +42,13 @@ function RequestForm({ onCreated, initialFacility }: { onCreated: () => void; in
   const setHighlight = useAssistant((s) => s.setHighlightedField);
   const state = useRef({ department, preferredDate, facilityId, notes, facilities });
   state.current = { department, preferredDate, facilityId, notes, facilities };
+  const sendRef = useRef<(v: { facilityId: string; department: string; preferredDate: string; notes: string }) => Promise<{ ok: boolean; message?: string }>>(async () => ({ ok: false }));
 
   useEffect(() => {
     fetch("/api/facilities").then((r) => r.json()).then((d) => setFacilities(d.facilities ?? []));
   }, []);
 
-  // Voice bridge: the assistant may fill facility/department/date/notes after confirmation, but cannot submit.
+  // Voice bridge: the assistant may fill facility/department/date/notes and sends the form only after the person says yes.
   useEffect(
     () =>
       formRegistry.register({
@@ -59,20 +61,15 @@ function RequestForm({ onCreated, initialFacility }: { onCreated: () => void; in
           if (f === "notes") return c.notes || undefined;
           return c.preferredDate ? formatDate(c.preferredDate, uiLang) : undefined;
         },
+        submit: async () => {
+          const c = state.current;
+          if (!c.facilityId || !c.preferredDate) return { ok: false, message: "Facility and date are needed." };
+          return sendRef.current({ facilityId: c.facilityId, department: c.department, preferredDate: c.preferredDate, notes: c.notes });
+        },
         resolve: (f, spoken) => {
           if (f !== "facility") return undefined;
-          const norm = (x: string) => x.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
-          const heard = ` ${norm(spoken)} `;
-          const generic = new Set(["hospital", "clinic", "centre", "center", "health", "phc", "primary", "community", "district", "govt", "government", "the", "of", "and", "sub"]);
-          let best: { f: FacilityDTO; score: number } | undefined;
-          for (const fac of state.current.facilities) {
-            const words = norm(fac.name).split(" ").filter((w) => w.length > 2);
-            const key = words.filter((w) => !generic.has(w));
-            const hit = (key.length ? key : words).filter((w) => heard.includes(` ${w} `) || heard.includes(w));
-            const score = hit.length / Math.max(1, (key.length ? key : words).length);
-            if (hit.length > 0 && (!best || score > best.score)) best = { f: fac, score };
-          }
-          return best && best.score >= 0.5 ? { value: best.f.id, label: best.f.name } : undefined;
+          const hit = matchFacility(spoken, state.current.facilities);
+          return hit ? { value: hit.id, label: hit.name } : undefined;
         },
         setField: (f, v) => {
           if (f === "department") setDepartment(String(v));
@@ -86,24 +83,33 @@ function RequestForm({ onCreated, initialFacility }: { onCreated: () => void; in
     [setHighlight, uiLang],
   );
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const send = async (v: { facilityId: string; department: string; preferredDate: string; notes: string }) => {
     setBusy(true);
     setMsg(null);
-    const res = await fetch("/api/appointments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ facilityId, department, preferredDate, ...(notes ? { notes } : {}) }) });
+    const res = await fetch("/api/appointments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ facilityId: v.facilityId, department: v.department, preferredDate: v.preferredDate, ...(v.notes ? { notes: v.notes } : {}) }) });
     const data = await res.json().catch(() => ({}));
     setBusy(false);
-    if (!res.ok) return setMsg({ ok: false, text: data.error ?? tr("Could not save the request.") });
+    if (!res.ok) {
+      const text = data.error ?? tr("Could not save the request.");
+      setMsg({ ok: false, text });
+      return { ok: false, message: String(text) };
+    }
     setMsg({ ok: true, text: tr("Request saved. It shows as “not yet confirmed” until the facility confirms a time.") });
     onCreated();
+    return { ok: true };
   };
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await send({ facilityId, department, preferredDate, notes });
+  };
+  sendRef.current = send;
 
   return (
     <Card className="mb-6 border-brand-200">
       <CardHeader>
         <div>
           <CardTitle className="flex items-center gap-2"><CalendarPlus className="size-5 text-brand-600" aria-hidden />{tr("Request an appointment")}</CardTitle>
-          <p className="text-sm text-muted">{tr("Voice can fill facility, department, date and notes (say “book cardiology tomorrow”). Only you can press Submit.")}</p>
+          <p className="text-sm text-muted">{tr("Voice can fill facility, department, date and notes (say “book cardiology tomorrow”). Nothing is sent until you say yes or press Submit.")}</p>
         </div>
       </CardHeader>
       <CardContent>

@@ -17,6 +17,7 @@ export const INTENT_TYPES = [
   "UPDATE_FORM_FIELD",
   "SEARCH_FACILITIES",
   "OPEN_APPOINTMENTS",
+  "BOOK_APPOINTMENT", // one sentence: open the form, fill every detail, offer to submit
   "SHOW_HELP",
   "SCROLL_PAGE",
   "GO_BACK",
@@ -58,6 +59,8 @@ export const intentSchema = z.object({
       department: z.string().max(40).optional(),
       preferredDate: z.string().max(10).optional(),
       facilityQuery: z.string().max(200).optional(),
+      notes: z.string().max(300).optional(),
+      submit: z.boolean().optional(), // the person also asked to send the request
       city: z.string().max(40).optional(),
       facilityType: z.enum(["HOSPITAL", "CLINIC", "PHC", "DIAGNOSTIC_LAB", "PHARMACY"]).optional(),
       booking: z.boolean().optional(),
@@ -118,7 +121,7 @@ const L = {
   anaphora: ["it", "this", "that", "this one", "that one", "this report", "the report", "इसे", "इस", "यह", "ये", "उसे", "ఇది", "దీన్ని", "దాన్ని", "ఈ రిపోర్ట్"],
   profile: ["profile", "preferences", "settings", "my details", "account", "प्रोफ़ाइल", "प्रोफाइल", "सेटिंग", "पसंद", "ప్రొఫైల్", "సెట్టింగ్", "సెట్టింగ్స్", "ప్రాధాన్యతలు"],
   dashboard: ["dashboard", "home", "home page", "main page", "डैशबोर्ड", "होम", "मुख्य पेज", "డాష్‌బోర్డ్", "డాష్బోర్డ్", "డ్యాష్‌బోర్డ్", "హోమ్", "ముఖ్య పేజీ"],
-  appointments: ["appointment", "appointments", "booking", "book", "schedule", "visit", "अपॉइंटमेंट", "अपोइंटमेंट", "मुलाक़ात", "बुकिंग", "अप्वाइंटमेंट", "అపాయింట్‌మెంట్", "అపాయింట్మెంట్", "అపాయింట్‌మెంట్స్", "బుకింగ్"],
+  appointments: ["appointment", "appointments", "booking", "book", "schedule", "visit", "अपॉइंटमेंट", "अपोइंटमेंट", "मुलाक़ात", "बुकिंग", "अप्वाइंटमेंट", "अपार्टमेंट", "अपार्टमेन्ट", "अपाइंटमेंट", "अपॉइन्टमेंट", "अपॉइंमेंट", "एपॉइंटमेंट", "अपोइन्टमेन्ट", "అపార్ట్మెంట్", "అపాయింట్‌మెంట్", "అపాయింట్మెంట్", "అపాయింట్‌మెంట్స్", "బుకింగ్"],
   booking: ["book", "booking", "new appointment", "request", "बुक", "बुकिंग", "नया अपॉइंटमेंट", "బుక్", "బుకింగ్", "కొత్త అపాయింట్"],
   facility: ["hospital", "hospitals", "clinic", "clinics", "facility", "facilities", "health centre", "health center", "phc", "pharmacy", "pharmacies", "lab", "labs", "diagnostic", "healthcare services", "health services", "services", "doctor near", "अस्पताल", "हॉस्पिटल", "क्लिनिक", "दवाखाना", "स्वास्थ्य केंद्र", "फार्मेसी", "दवा की दुकान", "లాబ్", "ఆసుపత్రి", "ఆసుపత్ర", "ఆస్పత్రి", "ఆస్పత్ర", "హాస్పిటల్", "హాస్పిటల్స్", "క్లినిక్", "దవాఖానా", "ఆరోగ్య కేంద్రం", "ఫార్మసీ", "మందుల షాపు", "ఆరోగ్య సేవలు"],
   find: ["find", "search", "look for", "near", "nearby", "near me", "in", "खोजो", "खोजें", "ढूंढो", "ढूँढो", "पास", "में", "వెతుకు", "వెతకండి", "దగ్గర", "లో"],
@@ -184,16 +187,16 @@ const TEXT_SCALE_TERMS: Record<(typeof TEXT_SCALES)[number], string[]> = {
 };
 
 const DEPARTMENT_TERMS: Record<(typeof DEPARTMENTS)[number], string[]> = {
-  "General Medicine": ["general medicine", "general physician", "जनरल", "సాధారణ వైద్యం", "జనరల్ మెడిసిన్"],
-  Cardiology: ["cardiology", "heart", "cardiac", "हृदय", "दिल", "కార్డియాలజీ", "గుండె"],
-  Ophthalmology: ["ophthalmology", "eye", "eyes", "आँख", "आंख", "नेत्र", "కంటి", "కళ్ళు", "కన్ను"],
-  Orthopaedics: ["orthopaedics", "orthopedics", "ortho", "bone", "bones", "हड्डी", "ఎముక", "ఆర్థోపెడిక్"],
-  Paediatrics: ["paediatrics", "pediatrics", "child", "children", "बच्चों", "పిల్లల"],
-  Gynaecology: ["gynaecology", "gynecology", "women", "स्त्री रोग", "గైనకాలజీ", "స్త్రీ వైద్య"],
-  Dermatology: ["dermatology", "skin", "त्वचा", "చర్మ"],
+  "General Medicine": ["general medicine", "general physician", "जनरल", "जनरल मेडिसिन", "సాధారణ వైద్యం", "జనరల్ మెడిసిన్", "జనరల్ ఫిజీషియన్"],
+  Cardiology: ["cardiology", "cardiologist", "heart", "cardiac", "हृदय", "दिल", "कार्डियोलॉजी", "कार्डियोलॉजिस्ट", "కార్డియాలజీ", "కార్డియాలజిస్ట్", "కార్డియాలజిస్టు", "కార్డియో", "గుండె"],
+  Ophthalmology: ["ophthalmology", "eye", "eyes", "आँख", "आंख", "नेत्र", "కంటి", "కళ్ళు", "కన్ను", "ఆప్తాల్మాలజీ", "ऑप्थैल्मोलॉजी"],
+  Orthopaedics: ["orthopaedics", "orthopedics", "ortho", "bone", "bones", "हड्डी", "ఎముక", "ఆర్థోపెడిక్", "ఆర్థోపెడిక్స్", "ऑर्थोपेडिक", "ऑर्थोपेडिक्स"],
+  Paediatrics: ["paediatrics", "pediatrics", "pediatrician", "child", "children", "बच्चों", "पीडियाट्रिक", "పిల్లల", "పీడియాట్రిక్స్", "పీడియాట్రిషన్"],
+  Gynaecology: ["gynaecology", "gynecology", "gynecologist", "women", "स्त्री रोग", "गायनी", "గైనకాలజీ", "గైనకాలజిస్ట్", "స్త్రీ వైద్య"],
+  Dermatology: ["dermatology", "dermatologist", "skin", "त्वचा", "डर्मेटोलॉजी", "చర్మ", "డెర్మటాలజీ", "డెర్మటాలజిస్ట్"],
   ENT: ["ent", "ear nose throat", "ear", "कान", "చెవి"],
-  Dental: ["dental", "dentist", "teeth", "tooth", "दांत", "दाँत", "పళ్ళు", "దంత"],
-  Diabetology: ["diabetology", "diabetes clinic", "मधुमेह विभाग", "మధుమేహ విభాగం"],
+  Dental: ["dental", "dentist", "teeth", "tooth", "दांत", "दाँत", "डेंटल", "పళ్ళు", "దంత", "డెంటల్", "డెంటిస్ట్"],
+  Diabetology: ["diabetology", "diabetes clinic", "मधुमेह विभाग", "మధుమేహ విభాగం", "డయాబెటాలజీ"],
 };
 
 export function findCity(text: string): CityId | undefined {
@@ -226,10 +229,28 @@ function findFacilityType(t: string) {
 }
 
 function findDepartment(t: string) {
-  return (Object.keys(DEPARTMENT_TERMS) as (keyof typeof DEPARTMENT_TERMS)[]).find((k) => has(t, DEPARTMENT_TERMS[k]));
+  // "General Medicine కాదు కార్డియాలజిస్ట్", "cardiology not general medicine": ignore the part that is being rejected.
+  let u = t;
+  const te = u.match(/(కాదు|కాదండి|వద్దు|नहीं|नही|मत)\b|(కాదు|వద్దు|नहीं)/);
+  if (te && te.index !== undefined && te.index > 0 && te.index < u.length - 4) u = u.slice(te.index + te[0].length);
+  const en = u.match(/\b(?:not|instead of|rather than|and not)\b/);
+  if (en && en.index !== undefined && en.index > 0) u = u.slice(0, en.index);
+  let best: { k: keyof typeof DEPARTMENT_TERMS; at: number } | undefined;
+  for (const k of Object.keys(DEPARTMENT_TERMS) as (keyof typeof DEPARTMENT_TERMS)[]) {
+    for (const term of DEPARTMENT_TERMS[k]) {
+      if (!has(u, [term])) continue;
+      const at = /^[\x00-\x7f]+$/.test(term) ? u.search(new RegExp(`(^|[^a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`)) : u.indexOf(term);
+      if (!best || at > best.at) best = { k, at };
+    }
+  }
+  return best?.k;
 }
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const INDIC_MONTHS = [
+  ["జనవరి", "जनवरी"], ["ఫిబ్రవరి", "फरवरी", "फ़रवरी"], ["మార్చి", "मार्च"], ["ఏప్రిల్", "अप्रैल"], ["మే ", "मई"], ["జూన్", "जून"],
+  ["జులై", "జూలై", "जुलाई"], ["ఆగస్టు", "ఆగస్ట్", "अगस्त"], ["సెప్టెంబర్", "సెప్టెంబరు", "सितंबर", "सितम्बर"], ["అక్టోబర్", "అక్టోబరు", "अक्टूबर"], ["నవంబర్", "నవంబరు", "नवंबर", "नवम्बर"], ["డిసెంబర్", "డిసెంబరు", "दिसंबर", "दिसम्बर"],
+];
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
 export function findDate(t: string, now: Date = new Date()): string | undefined {
@@ -238,10 +259,11 @@ export function findDate(t: string, now: Date = new Date()): string | undefined 
   const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const plus = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
   if (has(t, ["day after tomorrow", "परसों", "ఎల్లుండి"])) return fmt(plus(2));
-  if (has(t, ["tomorrow", "कल", "రేపు"])) return fmt(plus(1));
-  if (has(t, ["today", "आज", "ఈరోజు", "ఈ రోజు"])) return fmt(plus(0));
-  // "22 december", "december 22", "22nd of december"
-  const mi = MONTHS.findIndex((m) => new RegExp(`\\b${m.slice(0, 3)}[a-z]*\\b`).test(t));
+  if (has(t, ["tomorrow", "कल", "రేప"])) return fmt(plus(1));
+  if (has(t, ["today", "आज", "ఈరోజు", "ఈ రోజు", "ఇవాళ", "ఈనాడు"])) return fmt(plus(0));
+  // "22 december", "december 22", "22nd of december", "21 డిసెంబర్", "21 दिसंबर"
+  let mi = MONTHS.findIndex((m) => new RegExp(`\\b${m.slice(0, 3)}[a-z]*\\b`).test(t));
+  if (mi < 0) mi = INDIC_MONTHS.findIndex((names) => names.some((n) => t.includes(n)));
   if (mi >= 0) {
     const day = t.match(/\b([0-3]?\d)(?:st|nd|rd|th)?\b/);
     if (day) {
@@ -346,6 +368,21 @@ function reportsOnly(t: string): boolean {
   return has(t, ["report", "reports", "रिपोर्ट", "రిపోర్ట్", "రిపోర్టు", "నివేదిక"]) && !has(t, ["record", "records", "रिकॉर्ड", "రికార్డ్"]);
 }
 
+const FACILITY_WORDS = ["facility", "hospital", "clinic", "centre", "center", "phc", "फैसिलिटी", "अस्पताल", "क्लिनिक", "సౌకర్యం", "ఆసుపత్రి", "హాస్పిటల్", "క్లినిక్", "ఫెసిలిటీ", "ఫెసిలిటి", "ఫాసిలిటీ"];
+const SUBMIT_WORDS = ["submit", "send it", "send the request", "send request", "confirm the booking", "confirm booking", "book it", "सबमिट", "भेज दो", "भेजो", "जमा करो", "సబ్మిట్", "సమర్పించు", "సమర్పించండి", "పంపు", "పంపండి", "బుక్ చేసేయ్", "బుక్ చేసేయండి"];
+
+/** Everything about an appointment that can be read from one sentence. */
+export function bookingSlots(raw: string, t: string): { department?: string; preferredDate?: string; notes?: string } {
+  const out: { department?: string; preferredDate?: string; notes?: string } = {};
+  const noteMatch = raw.match(/\b(?:add\s+)?(?:a\s+)?(?:note|notes|reason)\s*(?:is|:|-|to|that)?\s+(.{3,200})$/i);
+  if (noteMatch) out.notes = noteMatch[1].trim();
+  const dept = findDepartment(noteMatch ? t.slice(0, Math.max(0, t.length - noteMatch[1].length)) : t);
+  if (dept) out.department = dept;
+  const date = findDate(t);
+  if (date) out.preferredDate = date;
+  return out;
+}
+
 const mk = (type: IntentType, params: Intent["params"] = {}): Intent => ({ type, params });
 
 export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
@@ -409,15 +446,16 @@ export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
     return mk("UPDATE_FORM_FIELD", { field: "voiceResponses", value: !off });
   }
   if (ctx.activeForm === "appointment-request") {
-    const noteMatch = raw.match(/\b(?:add\s+)?(?:a\s+)?(?:note|notes|reason)\s*(?:is|:|-|to|that)?\s+(.{3,200})$/i);
-    if (noteMatch && !has(t, ["facility", "hospital", "clinic"])) return mk("UPDATE_FORM_FIELD", { field: "notes", value: noteMatch[1].trim() });
-    const wantsFacility = has(t, ["facility", "hospital", "clinic", "centre", "center", "phc", "फैसिलिटी", "अस्पताल", "क्लिनिक", "సౌకర్యం", "ఆసుపత్రి", "హాస్పిటల్", "క్లినిక్"]) || (has(t, ["select", "choose", "pick", "चुनो", "चुनें", "ఎంచుకో", "ఎంచుకోండి"]) && !findDepartment(t) && !findDate(t));
+    const slots = bookingSlots(raw, t);
+    const wantsFacility = has(t, FACILITY_WORDS) || (has(t, ["select", "choose", "pick", "चुनो", "चुनें", "ఎంచుకో", "ఎంచుకోండి"]) && !slots.department && !slots.preferredDate);
     const searching = has(t, ["find", "search", "near", "nearby", "खोजो", "ढूंढो", "पास", "వెతుకు", "దగ్గర"]);
-    const dept = findDepartment(t);
-    const date = findDate(t);
-    // In the form, a bare "cardiology" or "tomorrow" is enough; no "set" needed.
-    if (dept && !wantsFacility) return mk("UPDATE_FORM_FIELD", { field: "department", value: dept });
-    if (date && !wantsFacility) return mk("UPDATE_FORM_FIELD", { field: "preferredDate", value: date });
+    const submit = has(t, SUBMIT_WORDS);
+    const count = Number(Boolean(slots.department)) + Number(Boolean(slots.preferredDate)) + Number(wantsFacility && !searching) + Number(Boolean(slots.notes));
+    // Several details, or "submit": one command does it all (fill → one yes → submit).
+    if ((count >= 2 || submit) && !searching) return mk("BOOK_APPOINTMENT", { ...slots, facilityQuery: raw.trim().slice(0, 200), submit: submit || undefined });
+    if (slots.notes && !wantsFacility) return mk("UPDATE_FORM_FIELD", { field: "notes", value: slots.notes });
+    if (slots.department && !wantsFacility) return mk("UPDATE_FORM_FIELD", { field: "department", value: slots.department });
+    if (slots.preferredDate && !wantsFacility) return mk("UPDATE_FORM_FIELD", { field: "preferredDate", value: slots.preferredDate });
     if (wantsFacility && !searching) return mk("UPDATE_FORM_FIELD", { field: "facility", value: raw.trim().slice(0, 200) });
   }
 
@@ -442,10 +480,17 @@ export function recognize(raw: string, ctx: RecognizeContext = {}): Intent {
 
   // 6. Appointments
   if (has(t, L.appointments)) {
-    const booking = has(t, L.booking);
-    return mk("OPEN_APPOINTMENTS", booking
-      ? { booking, department: findDepartment(t), preferredDate: findDate(t), facilityQuery: raw.trim().slice(0, 200) }
-      : { booking });
+    const WANT = ["want", "need", "would like", "मेरे लिए", "एक अपॉइंटमेंट", "एक नई", "एक नया", "फॉर्म", "फ़ॉर्म", "फार्म", "form", "ఫారమ్", "ఫారం", "నాకు ఒక", "కొత్త", "चाहिए", "चाहता", "चाहती", "लेना है", "करवाना है", "కావాలి", "కావాలండి", "చేయాలి", "చేయించాలి", "కావాలని"];
+    const VIEW = ["show", "open", "view", "list", "see my", "upcoming", "दिखाओ", "दिखाइए", "खोलो", "देखो", "देखना", "చూపించు", "తెరువు", "చూడాలి", "తెరవండి"];
+    const slotsNow = bookingSlots(raw, t);
+    const booking = has(t, L.booking) || (!has(t, VIEW) && (has(t, WANT) || has(t, FACILITY_WORDS) || Boolean(slotsNow.department || slotsNow.preferredDate)));
+    if (booking) {
+      const slots = bookingSlots(raw, t);
+      const bare = !slots.department && !slots.preferredDate && !slots.notes && !has(t, SUBMIT_WORDS) && !has(t, FACILITY_WORDS) && t.split(" ").length <= 5;
+      if (bare) return mk("OPEN_APPOINTMENTS", { booking });
+      return mk("BOOK_APPOINTMENT", { ...slots, facilityQuery: raw.trim().slice(0, 200), submit: has(t, SUBMIT_WORDS) || undefined });
+    }
+    return mk("OPEN_APPOINTMENTS", { booking });
   }
 
   // 7. Specific record ("open my latest blood test", "open the latest one", "open the second")

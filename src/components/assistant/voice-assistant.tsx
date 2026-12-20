@@ -209,7 +209,7 @@ function MessageBubble({ m, onChoose, onConfirm, lang }: { m: ChatMessage; onCho
               </p>
             )}
             <div className="mt-2.5 flex gap-2">
-              <button onClick={() => onConfirm(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 cursor-pointer"><Check className="size-4" />{p.visit || p.reminder ? UI.yesSave[lang] : UI.yes[lang]}</button>
+              <button onClick={() => onConfirm(true)} className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 cursor-pointer"><Check className="size-4" />{p.visit || p.reminder || p.submitForm ? UI.yesSave[lang] : UI.yes[lang]}</button>
               <button onClick={() => onConfirm(false)} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-sm font-semibold hover:bg-cream cursor-pointer"><X className="size-4" />{UI.no[lang]}</button>
             </div>
           </div>

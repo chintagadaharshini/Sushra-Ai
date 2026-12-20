@@ -106,6 +106,7 @@ export async function handleUtterance(text: string, deps: ExecDeps): Promise<Tur
       deps.setCtx({ pending: undefined }); // cleared before saving: a second "yes" can never save twice
       if (pending.visit) return saveVisit(pending.visit, deps);
       if (pending.reminder) return saveReminder(pending.reminder, deps);
+      if (pending.submitForm) return submitAppointment(deps);
       return pending.diary ? saveDiaryEntry(pending.diary, deps) : applyConfirmedField(pending, deps);
     }
     if (c === "no" || recognize(trimmed).type === "CANCEL_ACTION") {
@@ -224,6 +225,9 @@ export async function executeIntent(intent: Intent, deps: ExecDeps): Promise<Tur
       deps.api.audit("VOICE_OPEN_RECORDS", "SUCCESS");
       return ok(`${t(lang, "openingRecords")}${n ? " " + t(lang, "recordsShown", { n }) : ""}`, lang, base);
     }
+
+    case "BOOK_APPOINTMENT":
+      return bookAppointment(intent, deps);
 
     case "OPEN_APPOINTMENTS": {
       const target = p.booking ? "/appointments?new=1" : "/appointments";
@@ -357,6 +361,8 @@ async function executeCareIntent(intent: Intent, deps: ExecDeps): Promise<TurnRe
     case "ADD_VISIT":
       if (role !== "ASHA") return ok(t(lang, "visitAshaOnly"), lang, { ...base, tone: "warning" });
       return proposeVisit(p.visitText ?? "", deps);
+    case "BOOK_APPOINTMENT":
+      return ok(t(lang, "careNotAvailable"), lang, { ...base, tone: "warning" });
     case "UPDATE_FORM_FIELD":
       if (p.field === "department" || p.field === "preferredDate") return ok(t(lang, "careNotAvailable"), lang, { ...base, tone: "warning" });
       return null;
@@ -826,5 +832,81 @@ async function saveReminder(r: PendingReminder, deps: ExecDeps): Promise<TurnRes
   } catch {
     deps.api.audit("VOICE_REMINDER", "FAILED");
     return ok(t(lang, "reminderSaveFailed"), lang, { ...base, tone: "error" });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Appointment: ONE sentence fills the whole form; ONE "yes" sends it.
+// Nothing is saved until the person says yes (or presses Submit themselves).
+// ---------------------------------------------------------------------------
+async function bookAppointment(intent: Intent, deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  const p = intent.params ?? {};
+  const base = { intent: intent.type } as const;
+  let form = deps.forms.get("appointment-request");
+  if (!form) {
+    if (!(await go(deps, "/appointments?new=1", "/appointments"))) return ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+    if (!(await deps.waitFor(() => Boolean(deps.forms.get("appointment-request")), 4000))) return ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+    form = deps.forms.get("appointment-request")!;
+  }
+  const filled: string[] = [];
+  let dept = form.getDisplay("department");
+  let date = form.getDisplay("preferredDate");
+  let facility = form.getDisplay("facility");
+  if (p.department && validFieldValue("department", p.department)) {
+    form.setField("department", p.department);
+    dept = p.department;
+    filled.push(p.department);
+  }
+  if (p.preferredDate && validFieldValue("preferredDate", p.preferredDate)) {
+    form.setField("preferredDate", p.preferredDate);
+    date = formatDate(p.preferredDate, lang);
+    filled.push(date);
+  }
+  if (p.facilityQuery) {
+    // The facility list loads a moment after the form opens: wait for it before giving up.
+    const q = p.facilityQuery;
+    await deps.waitFor(() => Boolean(form!.resolve?.("facility", q)), 3000);
+    const hit = form.resolve?.("facility", q);
+    if (hit) {
+      form.setField("facility", hit.value);
+      facility = hit.label;
+      filled.push(hit.label);
+    }
+  }
+  if (p.notes && validFieldValue("notes", p.notes)) {
+    form.setField("notes", p.notes);
+    filled.push(p.notes);
+  }
+  if (filled.length > 0) deps.api.audit("VOICE_FORM_FILL", "SUCCESS");
+
+  const missing: string[] = [];
+  if (!facility) missing.push(FIELD_LABELS.facility[lang]);
+  if (!date) missing.push(FIELD_LABELS.preferredDate[lang]);
+  const summary = [facility, dept, date].filter(Boolean).join(" · ");
+  const head = filled.length > 0 ? t(lang, "bookingFilled", { value: filled.join(", "), next: "" }).trim() : t(lang, "openingBooking");
+  if (missing.length > 0) return ok(`${head} ${t(lang, "bookingMissing", { value: missing.join(", ") })}`, lang, { ...base, tone: filled.length > 0 ? "success" : "warning" });
+
+  const pending: PendingConfirm = {
+    kind: "confirm",
+    submitForm: "appointment-request",
+    displayField: lang === "te" ? "అపాయింట్‌మెంట్ అభ్యర్థన" : lang === "hi" ? "अपॉइंटमेंट अनुरोध" : "Appointment request",
+    displayValue: summary,
+    lines: [facility, dept, date].filter((x): x is string => Boolean(x)),
+  };
+  deps.setCtx({ pending });
+  return ok(`${head} ${t(lang, "bookingConfirmSubmit", { value: summary })}`, lang, { ...base, pending, tone: "success" });
+}
+
+async function submitAppointment(deps: ExecDeps): Promise<TurnResult> {
+  const lang = deps.lang;
+  const base = { intent: "BOOK_APPOINTMENT" } as const;
+  const form = deps.forms.get("appointment-request");
+  if (!form?.submit) return ok(t(lang, "navFailed"), lang, { ...base, tone: "error" });
+  try {
+    const r = await form.submit();
+    return r.ok ? ok(t(lang, "bookingSubmitted"), lang, { ...base, tone: "success" }) : ok(t(lang, "bookingSubmitFailed", { value: r.message ?? "" }), lang, { ...base, tone: "error" });
+  } catch {
+    return ok(t(lang, "bookingSubmitFailed", { value: "" }), lang, { ...base, tone: "error" });
   }
 }
