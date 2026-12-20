@@ -95,6 +95,8 @@ Docs: [Architecture](docs/ARCHITECTURE.md) · [Security & AI safety](docs/SECURI
 - **Assisted registration** — register a patient with just a mobile number (no email), after recording the patient's consent. A temporary password is generated for the patient's first sign-in.
 - **Home visits** — record BP, weight, blood sugar and notes; the visit appears in the patient's own records.
 - Voice commands in Telugu and Hindi, e.g. *"కొత్త రోగిని నమోదు చేయి"* (register a new patient).
+- **R1 · Voice workflow** — select a patient by list number or name, add a home visit (BP, weight, sugar, notes) and set a reminder by voice in English, Telugu or Hindi, e.g. *"రోగి నంబర్ 20 ఎంచుకో"*, *"add visit BP 130 over 85 weight 62 kg"*, *"कल सुबह 10 बजे बीपी जांच की याद दिलाना"*. Nothing is saved until the confirmation card is answered **Yes**. The demo ASHA account has a seeded workspace of 25 fictional patients (26 in total).
+- **R1 results** — text-command benchmark: intent 40/40 and slots 60/60 (live-speech accuracy not measured). Details: [R1 documentation](docs/R1/README.md) · [Evidence](EVIDENCE.md).
 
 ### 🎙️ Voice assistant (all roles)
 - **Browser voice** — Web Speech API (te-IN / hi-IN / en-IN) with a deterministic trilingual intent engine. **Works with no API keys.**
