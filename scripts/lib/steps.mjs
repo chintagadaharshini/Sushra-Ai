@@ -32,5 +32,7 @@ export function buildApp() {
   if (fs.existsSync(id) && fs.statSync(id).mtimeMs > Math.max(...sources.map(newest))) return;
   console.log("[setup] Building the app ...");
   run("npx prisma generate");
-  run("npx next build", { ...process.env, NODE_ENV: "production" });
+  // The build only needs these to be present (a fresh copy has no .env yet). The running app reads the real values.
+  const placeholders = { DATABASE_URL: "postgresql://build@localhost:5432/build", SESSION_SECRET: "build-time-only-not-a-secret" };
+  run("npx next build", { ...placeholders, ...process.env, NODE_ENV: "production" });
 }
