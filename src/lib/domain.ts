@@ -10,6 +10,9 @@ export const LANG_META: Record<Lang, { label: string; native: string; bcp47: str
   te: { label: "Telugu", native: "తెలుగు", bcp47: "te-IN", short: "తె" },
 };
 
+/** Language asked for in a query string; anything else means English. */
+export const langParam = (v: string | null): Lang => LANGS.find((l) => l === v) ?? "en";
+
 export const ROLES = ["PATIENT", "DOCTOR", "ASHA"] as const;
 export type Role = (typeof ROLES)[number];
 /** Roles anyone can register as. ADMIN is created by the team (seed), never through sign-up. */
@@ -98,6 +101,11 @@ export function cityName(id: string, lang: Lang): string {
   const c = CITIES.find((x) => x.id === id);
   if (!c || lang === "en") return id;
   return c[lang];
+}
+
+/** City as shown in a list: the reader's own script first, with the English name for recognition. */
+export function cityLabel(c: (typeof CITIES)[number], lang: Lang): string {
+  return lang === "en" ? `${c.id} · ${c.te} · ${c.hi}` : `${c[lang]} · ${c.id}`;
 }
 
 /** Fields that the voice assistant may change. Anything else is rejected. */

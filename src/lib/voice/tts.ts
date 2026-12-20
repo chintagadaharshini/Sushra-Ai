@@ -3,6 +3,8 @@
 // every device) through /api/tts. If Sarvam cannot be reached, the reply falls back to the
 // browser's own voice AND the user is told so (never a silent swap).
 import type { Lang } from "../domain";
+import { translate, translateText } from "../i18n/translate";
+import type { MessageKey } from "../i18n/messages";
 import { useAssistant } from "./store";
 import { WebSpeechSynth, type SpeechSynthAdapter } from "./speech";
 
@@ -30,7 +32,7 @@ export function checkCloudTts(): Promise<boolean> {
   return checking;
 }
 
-const REASON_TEXT: Record<string, string> = {
+const REASON_TEXT: Record<string, MessageKey> = {
   waking: "the voice service is still starting",
   "not-configured": "the voice service is not configured on the server",
   "missing-api-keys": "SARVAM_API_KEY / GROQ_API_KEY are not set on the voice agent",
@@ -41,9 +43,11 @@ const REASON_TEXT: Record<string, string> = {
 
 function notify(reason: string, usedDeviceVoice: boolean) {
   const why = REASON_TEXT[reason] ?? reason;
-  useAssistant
-    .getState()
-    .setTtsNotice(`Sarvam voice unavailable (${why}). ${usedDeviceVoice ? "Using this device's voice for now." : "Replies are shown as text."} It will retry on the next reply.`);
+  const { lang, setTtsNotice } = useAssistant.getState();
+  const reasonText = translateText(lang, why);
+  setTtsNotice(usedDeviceVoice
+    ? translate(lang, "Sarvam voice unavailable ({0}). Using this device's voice for now. It will retry on the next reply.", reasonText)
+    : translate(lang, "Sarvam voice unavailable ({0}). Replies are shown as text. It will retry on the next reply.", reasonText));
 }
 
 export class HybridSpeechSynth implements SpeechSynthAdapter {

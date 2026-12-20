@@ -1,3 +1,4 @@
+import { getI18n } from "@/lib/i18n/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Activity, CalendarDays, ClipboardList, FileHeart, Mic, ShieldCheck, AlertCircle, CheckCircle2, Users } from "lucide-react";
@@ -10,11 +11,15 @@ import { TaskSummaryCard } from "@/components/care/task-summary-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TryCommand, OpenAssistantButton } from "@/components/app/try-command";
+import { KeyAlert } from "@/components/app/key-alert";
 import { TrendChart } from "@/components/app/trend-chart";
-import { RECORD_TYPE_LABEL, cityName, formatDate } from "@/lib/domain";
+import { LANG_META, RECORD_TYPE_LABEL, cityName, formatDate } from "@/lib/domain";
 import { activityLabel } from "@/lib/activity";
 
-export const metadata = { title: "Dashboard" };
+export async function generateMetadata() {
+  const { tr } = await getI18n();
+  return { title: tr("Dashboard") };
+}
 
 import { DoctorDashboard } from "@/components/dashboards/doctor-dashboard";
 import { AshaDashboard } from "@/components/dashboards/asha-dashboard";
@@ -29,6 +34,7 @@ export default async function DashboardPage() {
 }
 
 async function PatientDashboard({ user }: { user: SessionUser }) {
+  const { tr, tx, uiLang } = await getI18n();
   const pid = user.profile!.id;
   const [records, appts, events, consents, hb, tasks] = await Promise.all([
     getHealthDataProvider().listRecords(pid),
@@ -44,13 +50,20 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
   const flagged = records.filter((r) => r.abnormalCount > 0);
   const hbPoints = hb.map((h) => ({ date: h.record.recordDate.toISOString(), value: h.value! })).sort((a, b) => +new Date(a.date) - +new Date(b.date));
   const hour = Number(new Date().toLocaleString("en-IN", { hour: "numeric", hour12: false, timeZone: "Asia/Kolkata" }));
-  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greet = hour < 12 ? tr("Good morning") : hour < 17 ? tr("Good afternoon") : tr("Good evening");
+
+  // The few things that matter today, in plain words (also read aloud).
+  const alerts = [
+    ...(tasks.overdue.length ? [tr("{0} follow-ups from your doctor are overdue: {1}.", tasks.overdue.length, tasks.overdue.slice(0, 3).map((t) => t.title).join(", "))] : tasks.open.length ? [tr("You have {0} follow-ups to do.", tasks.open.length)] : []),
+    ...(flagged.length ? [tr("{0} of your reports have values outside the lab's range. The latest is {1}. Please discuss it with your doctor.", flagged.length, tx(flagged[0].title))] : []),
+    ...(next ? [tr("Your next appointment is {0}, {1}.", next.scheduledAt!.toLocaleString(LANG_META[uiLang].bcp47, { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Kolkata" }), tx(next.department))] : []),
+  ];
 
   const stats = [
-    { label: "Next appointment", value: next ? formatDate(next.scheduledAt!) : "None", sub: next ? next.department : "Book from Appointments", icon: CalendarDays, href: "/appointments" },
-    { label: "Health records", value: String(records.length), sub: `${records.filter((r) => r.recordType === "LAB_REPORT").length} lab reports${flagged.length ? ` · ${flagged.length} with flagged values` : ""}`, icon: FileHeart, href: "/records" },
-    { label: "My care plan", value: String(tasks.open.length), sub: tasks.overdue.length ? `${tasks.overdue.length} overdue` : tasks.open.length ? "follow-ups to do" : "Nothing pending", icon: ClipboardList, href: "/care-plan" },
-    { label: "Care team", value: String(consents.length), sub: consents.length ? "can view your records" : "Share with your doctor", icon: Users, href: "/privacy" },
+    { label: tr("Next appointment"), value: next ? formatDate(next.scheduledAt!, uiLang) : tr("None"), sub: next ? tx(next.department) : tr("Book from Appointments"), icon: CalendarDays, href: "/appointments" },
+    { label: tr("Health records"), value: String(records.length), sub: tr("{0} lab reports{1}", records.filter((r) => r.recordType === "LAB_REPORT").length, flagged.length ? tr(" · {0} with flagged values", flagged.length) : ""), icon: FileHeart, href: "/records" },
+    { label: tr("My care plan"), value: String(tasks.open.length), sub: tasks.overdue.length ? tr("{0} overdue", tasks.overdue.length) : tasks.open.length ? tr("follow-ups to do") : tr("Nothing pending"), icon: ClipboardList, href: "/care-plan" },
+    { label: tr("Care team"), value: String(consents.length), sub: consents.length ? tr("can view your records") : tr("Share with your doctor"), icon: Users, href: "/privacy" },
   ];
 
   return (
@@ -61,26 +74,28 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
         <div className="relative flex flex-wrap items-center justify-between gap-6">
           <div>
             <p className="text-sm font-semibold text-brand-200">{greet}</p>
-            <h1 className="mt-1 text-3xl font-extrabold tracking-tight md:text-4xl">Namaste, {user.displayName} 🙏</h1>
+            <h1 className="mt-1 text-3xl font-extrabold tracking-tight md:text-4xl">{tr("Namaste,")} {user.displayName} 🙏</h1>
             <p className="mt-2 max-w-xl text-[0.95rem] text-slate-300">
-              {user.profile!.fullName} · {user.profile!.gender}, born {user.profile!.yearOfBirth} · {cityName(user.preferences?.city ?? "", "en")}
+              {user.profile!.fullName} · {tx(user.profile!.gender)}, {tr("born {0}", user.profile!.yearOfBirth)} · {cityName(user.preferences?.city ?? "", uiLang)}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Badge className="bg-white/10 text-white">Health ID: {user.profile!.healthId}</Badge>
+              <Badge className="bg-white/10 text-white">{tr("Health ID:")} {user.profile!.healthId}</Badge>
             </div>
           </div>
           <OpenAssistantButton className="flex items-center gap-3 rounded-2xl bg-white/10 p-3 pr-5 text-left ring-1 ring-white/20 hover:bg-white/15 cursor-pointer">
             <span className="grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-brand-300 to-brand-600"><Mic className="size-7" aria-hidden /></span>
             <span>
-              <span className="block font-bold">Speak to manage your health</span>
+              <span className="block font-bold">{tr("Speak to manage your health")}</span>
               <span className="block text-sm text-brand-200">తెలుగు · हिन्दी · English</span>
             </span>
           </OpenAssistantButton>
         </div>
       </section>
 
+      <KeyAlert title={tr("Important for you today")} lines={alerts.length ? alerts : [tr("Nothing urgent right now.")]} tone={tasks.overdue.length || flagged.length ? "warn" : "ok"} />
+
       {/* Stats */}
-      <section aria-label="Overview" className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label={tr("Overview")} className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map(({ label, value, sub, icon: Icon, href }) => (
           <Link key={label} href={href} className="group rounded-2xl border border-line bg-white p-5 shadow-soft transition hover:border-brand-300">
             <div className="flex items-start justify-between">
@@ -98,22 +113,22 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
           {/* Recent reports */}
           <Card>
             <CardHeader>
-              <CardTitle>Recent medical reports</CardTitle>
-              <Link href="/records" className="text-sm font-semibold text-brand-700 hover:underline">View all</Link>
+              <CardTitle>{tr("Recent medical reports")}</CardTitle>
+              <Link href="/records" className="text-sm font-semibold text-brand-700 hover:underline">{tr("View all")}</Link>
             </CardHeader>
             <CardContent className="space-y-2">
               {records.slice(0, 5).map((r) => (
-                <Link key={r.id} href={`/records/${r.id}`} className="flex items-center gap-4 rounded-xl border border-line px-4 py-3 hover:border-brand-300 hover:bg-brand-50/40">
+                <Link key={r.id} href={`/records/${r.id}`} className="flex items-center gap-4 rounded-xl border border-line px-4 py-3 hover:border-brand-300 hover:bg-brand-50/40 max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1.5">
                   <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-cream text-ink"><FileHeart className="size-5" aria-hidden /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{r.title}</span>
-                    <span className="block truncate text-sm text-muted">{formatDate(r.recordDate)} · {r.facilityName}</span>
+                  <span className="min-w-0 flex-1 max-sm:basis-[60%]">
+                    <span className="block font-semibold sm:truncate">{tx(r.title)}</span>
+                    <span className="block truncate text-sm text-muted">{formatDate(r.recordDate, uiLang)} · {tx(r.facilityName)}</span>
                   </span>
-                  <span className="hidden sm:block"><Badge>{RECORD_TYPE_LABEL[r.recordType]}</Badge></span>
+                  <span className="hidden sm:block"><Badge>{tx(RECORD_TYPE_LABEL[r.recordType])}</Badge></span>
                   {r.abnormalCount > 0 ? (
-                    <Badge tone="warn"><AlertCircle aria-hidden />{r.abnormalCount} outside range</Badge>
+                    <Badge tone="warn"><AlertCircle aria-hidden />{tr("{0} outside range", r.abnormalCount)}</Badge>
                   ) : r.recordType === "LAB_REPORT" ? (
-                    <Badge tone="brand"><CheckCircle2 aria-hidden />Within range</Badge>
+                    <Badge tone="brand"><CheckCircle2 aria-hidden />{tr("Within range")}</Badge>
                   ) : null}
                 </Link>
               ))}
@@ -124,13 +139,13 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
           <Card>
             <CardHeader>
               <div>
-                <CardTitle>Haemoglobin over time</CardTitle>
-                <p className="text-sm text-muted">From your CBC reports · g/dL{hbSameRange ? " · shaded band is the lab's reference range" : ""}</p>
+                <CardTitle>{tr("Haemoglobin over time")}</CardTitle>
+                <p className="text-sm text-muted">{tr("From your CBC reports · g/dL")}{hbSameRange ? tr(" · shaded band is the lab's reference range") : ""}</p>
               </div>
-              <Link href="/trends" className="text-sm font-semibold text-brand-700 hover:underline">All health trends</Link>
+              <Link href="/trends" className="text-sm font-semibold text-brand-700 hover:underline">{tr("All health trends")}</Link>
             </CardHeader>
             <CardContent>
-              <TrendChart points={hbPoints} refLow={hbSameRange ? hb[0].refLow : null} refHigh={hbSameRange ? hb[0].refHigh : null} unit="g/dL" label="Haemoglobin" />
+              <TrendChart points={hbPoints} refLow={hbSameRange ? hb[0].refLow : null} refHigh={hbSameRange ? hb[0].refHigh : null} unit="g/dL" label={tr("Haemoglobin")} />
             </CardContent>
           </Card>
         </div>
@@ -138,34 +153,34 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Upcoming appointments</CardTitle>
-              <Link href="/appointments" className="text-sm font-semibold text-brand-700 hover:underline">View all</Link>
+              <CardTitle>{tr("Upcoming appointments")}</CardTitle>
+              <Link href="/appointments" className="text-sm font-semibold text-brand-700 hover:underline">{tr("View all")}</Link>
             </CardHeader>
             <CardContent className="space-y-2">
-              {appts.length === 0 && <p className="text-sm text-muted">No upcoming appointments.</p>}
+              {appts.length === 0 && <p className="text-sm text-muted">{tr("No upcoming appointments.")}</p>}
               {appts.slice(0, 3).map((a) => (
                 <div key={a.id} className="rounded-xl border border-line p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-semibold">{a.department}</p>
-                    <Badge tone={a.status === "SCHEDULED" ? "brand" : "warn"}>{a.status === "SCHEDULED" ? "Scheduled" : "Requested"}</Badge>
+                    <p className="font-semibold">{tx(a.department)}</p>
+                    <Badge tone={a.status === "SCHEDULED" ? "brand" : "warn"}>{a.status === "SCHEDULED" ? tr("Scheduled") : tr("Requested")}</Badge>
                   </div>
-                  <p className="text-sm text-muted">{a.doctorName ?? "Doctor to be assigned"} · {a.facility.name}</p>
+                  <p className="text-sm text-muted">{a.doctorName ?? tr("Doctor to be assigned")} · {a.facility.name}</p>
                   <p className="mt-1 text-sm font-semibold text-ink-soft">
-                    {a.scheduledAt ? a.scheduledAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : `Preferred: ${formatDate(a.preferredDate!)}`}
+                    {a.scheduledAt ? a.scheduledAt.toLocaleString(LANG_META[uiLang].bcp47, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : tr("Preferred: {0}", formatDate(a.preferredDate!, uiLang))}
                   </p>
                 </div>
               ))}
             </CardContent>
           </Card>
 
-          <TaskSummaryCard title="Pending follow-ups" tasks={[...tasks.open, ...tasks.awaiting]} empty="No follow-ups from your doctor right now." href="/care-plan" linkLabel="My care plan" testId="patient-followups" />
+          <TaskSummaryCard title={tr("Pending follow-ups")} tasks={[...tasks.open, ...tasks.awaiting]} empty={tr("No follow-ups from your doctor right now.")} href="/care-plan" linkLabel={tr("My care plan")} testId="patient-followups" />
           <Card>
-            <CardHeader><CardTitle>My care team</CardTitle><Link href="/privacy" className="text-sm font-semibold text-brand-700 hover:underline">Manage</Link></CardHeader>
+            <CardHeader><CardTitle>{tr("My care team")}</CardTitle><Link href="/privacy" className="text-sm font-semibold text-brand-700 hover:underline">{tr("Manage")}</Link></CardHeader>
             <CardContent className="space-y-2">
-              {consents.length === 0 && <p className="text-sm text-muted">No one can see your records yet. Share them with your doctor or ASHA worker from Privacy & Sharing.</p>}
+              {consents.length === 0 && <p className="text-sm text-muted">{tr("No one can see your records yet. Share them with your doctor or ASHA worker from Privacy & Sharing.")}</p>}
               {consents.map((c) => (
                 <div key={c.id} className="flex items-center justify-between gap-2 rounded-xl border border-line p-3">
-                  <span className="min-w-0"><span className="block truncate font-semibold">{c.grantedTo}</span><span className="block text-xs text-muted">Until {c.expiresAt ? formatDate(c.expiresAt) : "you revoke"}</span></span>
+                  <span className="min-w-0"><span className="block truncate font-semibold">{c.grantedTo}</span><span className="block text-xs text-muted">{c.expiresAt ? tr("Until {0}", formatDate(c.expiresAt, uiLang)) : tr("Until you revoke")}</span></span>
                   <ShieldCheck className="size-5 shrink-0 text-brand-600" aria-hidden />
                 </div>
               ))}
@@ -173,27 +188,27 @@ async function PatientDashboard({ user }: { user: SessionUser }) {
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>Try a voice command</CardTitle></CardHeader>
+            <CardHeader><CardTitle>{tr("Try a voice command")}</CardTitle></CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              <TryCommand cmd="నా హెల్త్ రికార్డ్స్ చూపించు" />
-              <TryCommand cmd="Show me my latest blood test report" />
-              <TryCommand cmd="मेरी मेडिकल रिपोर्ट समझाओ" />
-              <TryCommand cmd="Find hospitals near Visakhapatnam" />
-              <TryCommand cmd="Change my preferred city to Hyderabad" />
+              <TryCommand cmd={tr("Show my health records")} />
+              <TryCommand cmd={tr("Show me my latest blood test report")} />
+              <TryCommand cmd={tr("Explain my medical report")} />
+              <TryCommand cmd={tr("Find hospitals near Visakhapatnam")} />
+              <TryCommand cmd={tr("Change my preferred city to Hyderabad")} />
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>Recent activity</CardTitle><Activity className="size-5 text-muted" aria-hidden /></CardHeader>
+            <CardHeader><CardTitle>{tr("Recent activity")}</CardTitle><Activity className="size-5 text-muted" aria-hidden /></CardHeader>
             <CardContent>
               <ol className="relative space-y-3 border-l-2 border-line pl-4">
                 {events.map((e) => (
                   <li key={e.id} className="relative">
                     <span className="absolute -left-[1.4rem] top-1.5 size-2.5 rounded-full bg-brand-500 ring-4 ring-white" aria-hidden />
                     <p className="text-sm font-semibold">
-                      {activityLabel(e.action)} {e.channel === "VOICE" && <Badge tone="brand" className="ml-1"><Mic aria-hidden />voice</Badge>}
+                      {tx(activityLabel(e.action))} {e.channel === "VOICE" && <Badge tone="brand" className="ml-1"><Mic aria-hidden />{tr("voice")}</Badge>}
                     </p>
-                    <p className="text-xs text-muted">{e.createdAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}</p>
+                    <p className="text-xs text-muted">{e.createdAt.toLocaleString(LANG_META[uiLang].bcp47, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}</p>
                   </li>
                 ))}
               </ol>

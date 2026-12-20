@@ -4,6 +4,10 @@ import "server-only";
 import { prisma } from "./db";
 import { comparableKey, formatMeasurement, symptomLabel, type MeasurementDraft } from "@/lib/health-diary";
 import { TESTS } from "@/lib/report-extract";
+import { labName } from "@/lib/explain";
+import type { Lang } from "@/lib/domain";
+import { makeI18n } from "@/lib/i18n/translate";
+import type { MessageKey } from "@/lib/i18n/messages";
 import type { DiaryEntry } from "@/lib/voice/store";
 
 export const TIMELINE_TYPES = ["REPORT", "CONSULTATION", "PRESCRIPTION", "HOME_VISIT", "PATIENT_NOTE", "MEASUREMENT", "SYMPTOM", "APPOINTMENT", "CARE_TASK"] as const;
@@ -27,6 +31,7 @@ const SOURCE_LABEL: Record<string, string> = {
   CLINICIAN_ENTERED: "Entered by doctor",
   ASHA_ENTERED: "Recorded by ASHA worker",
   PATIENT: "Patient-reported",
+  PATIENT_ENTERED: "Patient-reported",
   PATIENT_REPORTED: "Patient-reported",
   ASHA_RECORDED: "Recorded by ASHA worker",
   CLINICIAN_RECORDED: "Recorded by clinician",
@@ -40,7 +45,8 @@ export interface TimelineFilter {
   limit?: number;
 }
 
-export async function buildTimeline(patientId: string, f: TimelineFilter = {}, recordHref = (id: string) => `/records/${id}`): Promise<TimelineItem[]> {
+export async function buildTimeline(patientId: string, f: TimelineFilter = {}, recordHref = (id: string) => `/records/${id}`, lang: Lang = "en"): Promise<TimelineItem[]> {
+  const { tr, tx } = makeI18n(lang);
   const want = (t: TimelineType) => !f.types?.length || f.types.includes(t);
   const range = (field: string) => (f.from || f.to ? { [field]: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {});
   const limit = Math.min(f.limit ?? 200, 500);
@@ -51,27 +57,27 @@ export async function buildTimeline(patientId: string, f: TimelineFilter = {}, r
     want("MEASUREMENT") ? prisma.healthMeasurement.findMany({ where: { patientId, ...range("measuredAt") }, orderBy: { measuredAt: "desc" }, take: limit }) : [],
     want("SYMPTOM") ? prisma.symptomEntry.findMany({ where: { patientId, ...range("notedAt") }, orderBy: { notedAt: "desc" }, take: limit }) : [],
     want("APPOINTMENT") ? prisma.appointment.findMany({ where: { patientId, ...range("createdAt") }, orderBy: { createdAt: "desc" }, take: limit, include: { facility: { select: { name: true } } } }) : [],
-    want("CARE_TASK") ? listTasksForTimeline(patientId, f, limit) : [],
+    want("CARE_TASK") ? listTasksForTimeline(patientId, f, limit, lang) : [],
   ]);
 
   const items: TimelineItem[] = [
     ...records.map((r) => ({
-      id: r.id, type: RECORD_TYPE[r.recordType] ?? "REPORT", date: r.recordDate.toISOString(), title: r.title,
-      detail: [r.facilityName, r._count.labResults ? `${r._count.labResults} lab values` : null].filter(Boolean).join(" · "),
-      source: SOURCE_LABEL[r.source] ?? r.source, href: recordHref(r.id),
+      id: r.id, type: RECORD_TYPE[r.recordType] ?? "REPORT", date: r.recordDate.toISOString(), title: tx(r.title),
+      detail: [tx(r.facilityName), r._count.labResults ? tr("{0} lab values", r._count.labResults) : null].filter(Boolean).join(" · "),
+      source: tx(SOURCE_LABEL[r.source] ?? r.source), href: recordHref(r.id),
     })),
     ...measurements.map((m) => ({
-      id: m.id, type: "MEASUREMENT" as const, date: m.measuredAt.toISOString(), title: formatMeasurement(m, "en"),
-      detail: m.channel === "VOICE" ? "Entered by voice, confirmed on screen" : "Entered on screen", source: SOURCE_LABEL[m.source] ?? m.source,
+      id: m.id, type: "MEASUREMENT" as const, date: m.measuredAt.toISOString(), title: formatMeasurement(m, lang),
+      detail: m.channel === "VOICE" ? tr("Entered by voice, confirmed on screen") : tr("Entered on screen"), source: tx(SOURCE_LABEL[m.source] ?? m.source),
     })),
     ...symptoms.map((s) => ({
-      id: s.id, type: "SYMPTOM" as const, date: s.notedAt.toISOString(), title: `Symptoms: ${s.codes.split(",").map((c) => symptomLabel(c, "en")).join(", ")}`,
-      detail: `“${s.description}”`, source: SOURCE_LABEL[s.source] ?? s.source, ...(s.redFlag ? { flag: "warning" as const } : {}),
+      id: s.id, type: "SYMPTOM" as const, date: s.notedAt.toISOString(), title: tr("Symptoms: {0}", s.codes.split(",").map((c) => symptomLabel(c, lang)).join(", ")),
+      detail: `“${s.description}”`, source: tx(SOURCE_LABEL[s.source] ?? s.source), ...(s.redFlag ? { flag: "warning" as const } : {}),
     })),
     ...appointments.map((a) => ({
       id: a.id, type: "APPOINTMENT" as const, date: (a.scheduledAt ?? a.createdAt).toISOString(),
-      title: `${a.department} appointment ${a.status === "REQUESTED" ? "requested" : a.status.toLowerCase()}`,
-      detail: `${a.facility.name}${a.preferredDate && !a.scheduledAt ? ` · preferred ${a.preferredDate.toISOString().slice(0, 10)}` : ""}`, source: "Appointment request", href: "/appointments",
+      title: tr("{0} appointment {1}", tx(a.department), tx(a.status === "REQUESTED" ? "requested" : a.status.toLowerCase())),
+      detail: `${a.facility.name}${a.preferredDate && !a.scheduledAt ? tr(" · preferred {0}", a.preferredDate.toISOString().slice(0, 10)) : ""}`, source: tr("Appointment request"), href: "/appointments",
     })),
     ...tasks,
   ];
@@ -79,9 +85,9 @@ export async function buildTimeline(patientId: string, f: TimelineFilter = {}, r
 }
 
 // Filled in by the care-task module; kept here so the timeline has one entry point.
-async function listTasksForTimeline(patientId: string, f: TimelineFilter, limit: number): Promise<TimelineItem[]> {
+async function listTasksForTimeline(patientId: string, f: TimelineFilter, limit: number, lang: Lang): Promise<TimelineItem[]> {
   const { tasksForTimeline } = await import("./care-tasks");
-  return tasksForTimeline(patientId, f, limit);
+  return tasksForTimeline(patientId, f, limit, lang);
 }
 
 // ---------------------------------------------------------------------------
@@ -104,7 +110,7 @@ export interface TrendSeries {
 }
 
 // Every laboratory test the report parser recognises, named as in the parser (without the bracketed part).
-const LAB_SERIES = TESTS.map((t) => ({ code: t.code, label: `${t.name.replace(/ \(.*\)$/, "")} (lab)` }));
+const LAB_SERIES = TESTS.map((t) => ({ code: t.code, name: t.name.replace(/ \(.*\)$/, "") }));
 
 /**
  * Same unit written differently → same key: "×10³/µL" = "10^3/uL", "mg/dl" = "mg/dL". Units are never converted.
@@ -113,7 +119,7 @@ const LAB_SERIES = TESTS.map((t) => ({ code: t.code, label: `${t.name.replace(/ 
 export const unitKey = (unit: string) =>
   unit.replace(/[⁰¹²³⁴-⁹]+/g, (p) => `^${p}`).normalize("NFKC").replace(/\s/g, "").replace(/^[×xX](?=10)/, "").replace(/μ/g, "u").replace(/L/g, "l");
 
-const CONTEXT_TEXT: Record<string, string> = { FASTING: "fasting", POST_MEAL: "after food", RANDOM: "random" };
+const CONTEXT_TEXT: Record<string, MessageKey> = { FASTING: "fasting", POST_MEAL: "after food", RANDOM: "random" };
 
 function withLatest(s: Omit<TrendSeries, "latest" | "previous">): TrendSeries {
   const n = s.points.length;
@@ -122,7 +128,8 @@ function withLatest(s: Omit<TrendSeries, "latest" | "previous">): TrendSeries {
 }
 
 /** `kinds` are exact laboratory codes ("K") or home reading kinds ("GLUCOSE"); empty means everything. */
-export async function buildTrends(patientId: string, f: { from?: Date; to?: Date; kinds?: string[] } = {}, recordHref = (id: string) => `/records/${id}`): Promise<TrendSeries[]> {
+export async function buildTrends(patientId: string, f: { from?: Date; to?: Date; kinds?: string[] } = {}, recordHref = (id: string) => `/records/${id}`, lang: Lang = "en"): Promise<TrendSeries[]> {
+  const { tr } = makeI18n(lang);
   const dateRange = (field: string) => (f.from || f.to ? { [field]: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {});
   const kinds = f.kinds?.length ? f.kinds : null;
   const labSeries = LAB_SERIES.filter((l) => !kinds || kinds.includes(l.code));
@@ -150,7 +157,7 @@ export async function buildTrends(patientId: string, f: { from?: Date; to?: Date
       const unit = rows[0].unit;
       const sameRange = rows.every((r) => r.refLow === rows[0].refLow && r.refHigh === rows[0].refHigh);
       series.push(withLatest({
-        key: `LAB|${def.code}|${unit}`, label: def.label, unit, source: "LAB",
+        key: `LAB|${def.code}|${unit}`, label: tr("{0} (lab)", labName(def.code, lang, def.name)), unit, source: "LAB",
         points: rows.map((r) => ({ date: r.record.recordDate.toISOString(), value: r.value!, ref: { type: "LabResult", id: r.id, href: recordHref(r.record.id) } })),
         refLow: sameRange ? rows[0].refLow : null, refHigh: sameRange ? rows[0].refHigh : null,
       }));
@@ -164,12 +171,12 @@ export async function buildTrends(patientId: string, f: { from?: Date; to?: Date
     const ref = (m: (typeof rows)[number]) => ({ type: "HealthMeasurement" as const, id: m.id });
     if (m0.kind === "BLOOD_PRESSURE") {
       series.push(withLatest({
-        key: `DIARY|${key}`, label: "Blood pressure (home readings)", unit: "mmHg", source: "DIARY", refLow: null, refHigh: null,
+        key: `DIARY|${key}`, label: tr("Blood pressure (home readings)"), unit: "mmHg", source: "DIARY", refLow: null, refHigh: null,
         points: rows.map((m) => ({ date: m.measuredAt.toISOString(), value: m.systolic!, ref: ref(m) })),
-        secondary: { label: "Diastolic", points: rows.map((m) => ({ date: m.measuredAt.toISOString(), value: m.diastolic!, ref: ref(m) })) },
+        secondary: { label: tr("Diastolic"), points: rows.map((m) => ({ date: m.measuredAt.toISOString(), value: m.diastolic!, ref: ref(m) })) },
       }));
     } else {
-      const label = m0.kind === "GLUCOSE" ? `Blood sugar, ${CONTEXT_TEXT[m0.context ?? "RANDOM"]} (home readings)` : "Weight (home readings)";
+      const label = m0.kind === "GLUCOSE" ? tr("Blood sugar, {0} (home readings)", tr(CONTEXT_TEXT[m0.context ?? "RANDOM"])) : tr("Weight (home readings)");
       series.push(withLatest({ key: `DIARY|${key}`, label, unit: m0.unit, source: "DIARY", refLow: null, refHigh: null, points: rows.map((m) => ({ date: m.measuredAt.toISOString(), value: m.value!, ref: ref(m) })) }));
     }
   }

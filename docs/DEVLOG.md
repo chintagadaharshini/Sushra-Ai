@@ -64,3 +64,17 @@ What actually happened, in order. Every number is from a real run. If something 
 - The R3 work (secure QR record sharing and encryption) was done by **codegen2346**, with AI assistance.
 - Its commit, `ce735b8`, shows `chintagadaharshini` as the author because this project's Git identity was set to that account on codegen2346's computer. The history has been left as it is, and the identity is now corrected for future commits.
 - Claude Code made and pushed `ce735b8` and this correction at the team's request. These are exceptions to the workflow above.
+
+## 2026-12-20: R5 Telugu and Hindi, voice output, small phones
+
+- Claude Code wrote the R5 code, translations and tests at the team's request, and committed and pushed them from codegen2346's computer. See [R5.md](R5.md).
+- **The Hindi and Telugu text has not been reviewed by a native speaker yet.**
+
+| Check (local, 2026-12-20) | Result |
+|---|---|
+| Every screen of every role, three languages, 360 px: no sideways scrolling, no untranslated interface text, axe WCAG 2.1 A/AA | pass |
+| Lighthouse accessibility, 7 screens in each of 3 languages | 100 on all 21 |
+| Vitest | 327 of 329; the other 2 are R3 tests that need the separate `sushra_regression` database |
+
+- Found while testing: in Hindi and Telugu the assistant closed when its text box was tapped. Fixed, with a test.
+- Not tested: a physical phone, a screen reader.

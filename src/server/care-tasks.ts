@@ -1,6 +1,8 @@
 import "server-only";
 // Care tasks: access rules and persistence. Status changes go through transition() and are logged
 // as CareTaskEvent rows plus an audit event (no clinical text in the audit log).
+import type { Lang } from "@/lib/domain";
+import { makeI18n } from "@/lib/i18n/translate";
 import { prisma } from "./db";
 import { ApiError } from "./http";
 import { activeCareConsent, activeConsentWhere } from "./care";
@@ -85,14 +87,15 @@ export async function listTasks(user: SessionUser, opts: { patientId?: string; i
   });
 }
 
-export async function tasksForTimeline(patientId: string, f: TimelineFilter, limit: number): Promise<TimelineItem[]> {
+export async function tasksForTimeline(patientId: string, f: TimelineFilter, limit: number, lang: Lang = "en"): Promise<TimelineItem[]> {
+  const { tr, tx } = makeI18n(lang);
   const range = f.from || f.to ? { createdAt: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {};
   const tasks = await prisma.careTask.findMany({ where: { patientId, ...range }, orderBy: { createdAt: "desc" }, take: limit });
   return tasks.map((t) => ({
     id: t.id, type: "CARE_TASK" as const, date: t.createdAt.toISOString(),
-    title: `${TASK_TYPE_LABEL[t.type as TaskType] ?? t.type}: ${t.title}`,
-    detail: `${STATUS_LABEL[t.status as TaskStatus] ?? t.status}${t.dueDate ? ` · due ${t.dueDate.toISOString().slice(0, 10)}` : ""}${t.referralTo ? ` · to ${t.referralTo}` : ""}`,
-    source: "Created by doctor",
+    title: `${tx(TASK_TYPE_LABEL[t.type as TaskType] ?? t.type)}: ${t.title}`,
+    detail: `${tx(STATUS_LABEL[t.status as TaskStatus] ?? t.status)}${t.dueDate ? tr(" · due {0}", t.dueDate.toISOString().slice(0, 10)) : ""}${t.referralTo ? tr(" · to {0}", t.referralTo) : ""}`,
+    source: tr("Created by doctor"),
   }));
 }
 

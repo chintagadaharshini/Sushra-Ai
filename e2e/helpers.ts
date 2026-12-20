@@ -1,6 +1,24 @@
 import type { Page } from "@playwright/test";
+import type { Lang } from "../src/lib/domain";
+import { MESSAGES, type MessageKey } from "../src/lib/i18n/messages";
+
+/** Matches an interface string in any of the three languages (the app may have been switched). */
+export const inAnyLanguage = (key: MessageKey) => new RegExp(`^(${[key, ...MESSAGES[key]].map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})$`);
+
+/** Fixes the interface language of this browser and, unless the test is about it, hides the first-run introduction. */
+export async function prepare(page: Page, lang: Lang = "en", onboarding = false) {
+  await page.context().addCookies([{ name: "sv_lang", value: lang, url: process.env.BASE_URL ?? "http://localhost:3000" }]);
+  if (onboarding) return;
+  await page.addInitScript(() => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      return key.startsWith("sushra-onboarding:") ? "done" : get.call(this, key);
+    };
+  });
+}
 
 export async function login(page: Page, identifier = "lakshmi@sushra.in", role: "Patient" | "Doctor" | "ASHA worker" = "Patient", password = "Sushra@123") {
+  await prepare(page);
   await page.goto("/login");
   await page.getByRole("radio", { name: new RegExp(`^${role}`) }).click();
   await page.getByLabel("Email or mobile number").fill(identifier);

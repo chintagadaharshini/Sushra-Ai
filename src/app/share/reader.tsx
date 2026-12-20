@@ -1,5 +1,8 @@
 "use client";
+import { LANG_META } from "@/lib/domain";
+import { useI18n } from "@/lib/i18n/client";
 import { useEffect, useState } from "react";
+import { LanguageSwitch } from "@/components/app/language-switch";
 import { remaining, useClock } from "@/components/share-clock";
 
 type Result = {
@@ -14,6 +17,7 @@ type Result = {
   }[];
 };
 function Details({ value }: { value: unknown }) {
+  const { tx } = useI18n();
   if (value == null) return null;
   if (typeof value !== "object") return <span>{String(value)}</span>;
   if (Array.isArray(value))
@@ -32,7 +36,7 @@ function Details({ value }: { value: unknown }) {
         .filter(([k, v]) => k !== "explain" && v != null)
         .map(([key, v]) => (
           <div className="my-1" key={key}>
-            <dt className="font-semibold capitalize">{key.replace(/([A-Z])/g, " $1")}</dt>
+            <dt className="font-semibold capitalize">{tx(key.replace(/([A-Z])/g, " $1").toLowerCase())}</dt>
             <dd>
               <Details value={v} />
             </dd>
@@ -42,6 +46,7 @@ function Details({ value }: { value: unknown }) {
   );
 }
 export default function ShareReader({ signedIn }: { signedIn: boolean }) {
+  const { tr, uiLang, tx } = useI18n();
   const [data, set] = useState<Result>();
   const [error, fail] = useState("");
   const now = useClock();
@@ -96,33 +101,35 @@ export default function ShareReader({ signedIn }: { signedIn: boolean }) {
   }, [signedIn]);
   if (!data || Date.parse(data.expiresAt) <= now)
     return (
-      <main className="mx-auto max-w-lg p-8">
+      <main id="main" className="mx-auto max-w-lg space-y-4 p-8">
+        <LanguageSwitch />
         <h1 className="text-xl font-bold">
-          {error || (data ? "This link has expired." : "Checking access…")}
+          {tx(error) || (data ? tr("This link has expired.") : tr("Checking access…"))}
         </h1>
       </main>
     );
   return (
-    <main className="mx-auto max-w-2xl space-y-4 p-4 text-ink">
+    <main id="main" className="mx-auto max-w-2xl space-y-4 p-4 text-ink">
+      <LanguageSwitch />
       <header className="rounded-2xl bg-brand-700 p-5 text-white">
-        <p>Sushra AI · Read only</p>
+        <p>{tr("Sushra AI · Read only")}</p>
         <h1 className="my-2 text-2xl font-bold">{data.patient}</h1>
-        <p>Access expires in {remaining(data.expiresAt, now)}</p>
+        <p>{tr("Access expires in {0}", remaining(data.expiresAt, now))}</p>
       </header>
       {data.records.map((r, i) => (
         <article key={i} className="space-y-3 rounded-2xl border border-line bg-white p-5 break-words">
-          <h2 className="text-xl font-bold">{r.title}</h2>
-          <p>{new Date(r.date).toLocaleDateString("en-IN")}</p>
+          <h2 className="text-xl font-bold">{tx(r.title)}</h2>
+          <p>{new Date(r.date).toLocaleDateString(LANG_META[uiLang].bcp47)}</p>
           <p>{r.summary}</p>
           <Details value={r.details} />
           {r.labs.map((l, j) => (
             <div key={j} className="flex flex-wrap justify-between gap-2 border-t border-line pt-2">
-              <span>{l.name}</span>
+              <span>{tx(l.name)}</span>
               <strong>
                 {l.value ?? "—"} {l.unit}
               </strong>
               <span className={["low", "high"].includes(l.flag) ? "font-semibold text-bad" : "text-muted"}>
-                {l.flag === "unknown" ? "No flag available" : l.flag}
+                {l.flag === "unknown" ? tr("No flag available") : tx(l.flag)}
               </span>
             </div>
           ))}

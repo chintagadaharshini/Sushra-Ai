@@ -1,6 +1,7 @@
 // Deterministic, grounded report explanations in English / Hindi / Telugu.
 // Uses ONLY the values and reference ranges printed on the (synthetic) report.
 // Never diagnoses, never recommends treatment.
+import { translateText } from "./i18n/translate";
 import { formatDate, rangeStatus, type Lang, type LabResultDTO, type RecordDetailDTO } from "./domain";
 
 interface Term { name: Record<Lang, string>; meaning: Record<Lang, string> }
@@ -67,6 +68,9 @@ export const GLOSSARY: Record<string, Term> = {
     meaning: { en: "a hormone made by the thyroid gland", hi: "थायरॉइड ग्रंथि द्वारा बनाया गया हार्मोन", te: "థైరాయిడ్ గ్రంథి తయారు చేసే హార్మోన్" },
   },
 };
+
+/** Everyday name of a lab test in the reader's language; the report's own wording if it is not in the glossary. */
+export const labName = (code: string, lang: Lang, fallback: string) => (lang === "en" ? fallback : GLOSSARY[code]?.name[lang] ?? translateText(lang, fallback));
 
 const STATUS: Record<"low" | "high" | "normal" | "unknown", Record<Lang, string>> = {
   low: { en: "below the lab's reference range", hi: "लैब की संदर्भ सीमा से कम", te: "ల్యాబ్ ఇచ్చిన రిఫరెన్స్ పరిధి కంటే తక్కువ" },

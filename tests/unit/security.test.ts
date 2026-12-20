@@ -1,14 +1,23 @@
 // P01 security fixes, tested against the real PostgreSQL test database with the real route handlers
 // and dashboard server components. Only the session cookie lookup (next/headers) is stubbed.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderToStaticMarkup } from "react-dom/server";
+import type { ReactNode } from "react";
+import { renderToReadableStream } from "react-dom/server.edge";
 
 const cookieJar = vi.hoisted(() => ({ value: undefined as string | undefined }));
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
   cookies: async () => ({ get: (name: string) => (name === "sv_session" && cookieJar.value ? { name, value: cookieJar.value } : undefined) }),
 }));
 
 import { prisma } from "@/server/db";
+
+/** Final HTML, waiting for nested async server components; React's text markers are removed. */
+const render = async (node: ReactNode) => {
+  const stream = await renderToReadableStream(node);
+  await stream.allReady;
+  return (await new Response(stream).text()).replace(/<!--.*?-->/g, "");
+};
 import { signSession, hashPassword } from "@/server/crypto";
 import { activeCareConsent, activeCarePatientIds, canViewPatient, getRecordForViewer } from "@/server/care";
 import { consentIsActive, professionalVerification } from "@/lib/domain";
@@ -89,7 +98,7 @@ describe("professional verification is never implied", () => {
 
 describe("ASHA dashboard statistics use all visits", () => {
   it("counts every home visit this month, not just the latest six", async () => {
-    const html = renderToStaticMarkup(await AshaDashboard({ user: await asUser(ids.asha) }));
+    const html = await render(await AshaDashboard({ user: await asUser(ids.asha) }));
     expect(html).toMatch(/Home visits this month[\s\S]{0,2000}?text-2xl font-extrabold">8</);
     expect(html).toContain("Verification pending");
   });
@@ -129,13 +138,13 @@ describe("expired consent removes access", () => {
 
 describe("dashboards hide patients after revocation", () => {
   it("doctor dashboard shows the note while shared and nothing identifying after revoke", async () => {
-    const before = renderToStaticMarkup(await DoctorDashboard({ user: await asUser(ids.doctor) }));
+    const before = await render(await DoctorDashboard({ user: await asUser(ids.doctor) }));
     expect(before).toContain("Zenobia Privacytest");
     await prisma.consentRecord.updateMany({ where: { patientId: ids.patient, grantedToUserId: { in: [ids.doctor, ids.asha] } }, data: { status: "REVOKED" } });
-    const after = renderToStaticMarkup(await DoctorDashboard({ user: await asUser(ids.doctor) }));
+    const after = await render(await DoctorDashboard({ user: await asUser(ids.doctor) }));
     expect(after).not.toContain("Zenobia");
     expect(after).not.toContain("Secret Consultation Title");
-    const asha = renderToStaticMarkup(await AshaDashboard({ user: await asUser(ids.asha) }));
+    const asha = await render(await AshaDashboard({ user: await asUser(ids.asha) }));
     expect(asha).not.toContain("Zenobia");
   });
 });

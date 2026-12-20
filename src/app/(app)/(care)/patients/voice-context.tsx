@@ -1,4 +1,5 @@
 "use client";
+import { useI18n } from "@/lib/i18n/client";
 import { useEffect } from "react";
 import { UserRoundCheck } from "lucide-react";
 import { useAssistant } from "@/lib/voice/store";
@@ -30,12 +31,13 @@ export function ActivePatientVoiceContext({ id, name, number }: { id: string; na
 
 /** "Active patient: …" indicator (from the assistant's session memory). */
 export function ActivePatientBanner() {
+  const { tr } = useI18n();
   const active = useAssistant((s) => s.ctx.activePatient);
   if (!active) return null;
   return (
     <p role="status" data-testid="active-patient" className="mb-4 flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm text-brand-800">
       <UserRoundCheck className="size-4" aria-hidden />
-      Active patient: <b>{active.name}</b>{active.number ? ` · #${active.number}` : ""}
+      {tr("Active patient:")} <b>{active.name}</b>{active.number ? ` · #${active.number}` : ""}
     </p>
   );
 }

@@ -1,10 +1,12 @@
 import { test, expect } from "@playwright/test";
+import { prepare } from "./helpers";
 test("patient shares one record, doctor signs in and loses access on refresh", async ({
   page,
   browser,
   baseURL,
 }) => {
   test.setTimeout(120000);
+  await prepare(page);
   const auth = await page.request.post("/api/auth/login", {
     data: { role: "PATIENT", identifier: "lakshmi@sushra.in", password: "Sushra@123" },
   });

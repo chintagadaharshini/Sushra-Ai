@@ -1,4 +1,6 @@
 "use client";
+import { useI18n } from "@/lib/i18n/client";
+import { msg } from "@/lib/i18n/messages";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
@@ -94,11 +96,11 @@ const UI: Record<string, Record<Lang, string>> = {
 
 /** Plain-language explanation of a Studio connection failure (the raw reason is shown beside it). */
 function studioErrorText(reason: string | null) {
-  if (!reason) return "Studio voice could not connect.";
-  if (/permission|NotAllowed|denied/i.test(reason)) return "Microphone permission was blocked. Allow the mic for this site and try again.";
-  if (reason === "waking") return "The voice service is still starting. Wait a moment and try again.";
-  if (reason === "not-configured") return "The voice service is not configured on the server (VOICE_AGENT_SHARED_SECRET / VOICE_AGENT_URL).";
-  return "Studio voice could not connect.";
+  if (!reason) return msg("Studio voice could not connect.");
+  if (/permission|NotAllowed|denied/i.test(reason)) return msg("Microphone permission was blocked. Allow the mic for this site and try again.");
+  if (reason === "waking") return msg("The voice service is still starting. Wait a moment and try again.");
+  if (reason === "not-configured") return msg("The voice service is not configured on the server (VOICE_AGENT_SHARED_SECRET / VOICE_AGENT_URL).");
+  return msg("Studio voice could not connect.");
 }
 
 function Orb({ size = 44, active = false }: { size?: number; active?: boolean }) {
@@ -149,6 +151,7 @@ function Waveform({ level, active }: { level: number; active: boolean }) {
 }
 
 function MessageBubble({ m, onChoose, onConfirm, lang }: { m: ChatMessage; onChoose: (i: number, label: string) => void; onConfirm: (yes: boolean) => void; lang: Lang }) {
+  const { tr } = useI18n();
   const isUser = m.role === "user";
   const p = m.pending;
   return (
@@ -162,7 +165,7 @@ function MessageBubble({ m, onChoose, onConfirm, lang }: { m: ChatMessage; onCho
         )}
         lang={LANG_META[m.lang].bcp47}
       >
-        {m.tone === "error" && <AlertTriangle className="mb-1 inline size-4 text-bad" aria-label="Error" />} {m.text}
+        {m.tone === "error" && <AlertTriangle className="mb-1 inline size-4 text-bad" aria-label={tr("Error")} />} {m.text}
         {m.explanation && m.explanation.items.length > 0 && (
           <ul className="mt-2 space-y-1.5 border-t border-line pt-2 text-[0.85rem]">
             {m.explanation.items.map((it) => (
@@ -217,6 +220,7 @@ function MessageBubble({ m, onChoose, onConfirm, lang }: { m: ChatMessage; onCho
 }
 
 export function VoiceAssistant({ userName }: { userName: string }) {
+  const { tr } = useI18n();
   const { role, open, setOpen, status, lang, setLang, voiceOn, setVoiceOn, interim, messages, ttsNotice, setTtsNotice, clearConversation, resolveMessage } = useAssistant();
   const quick = role === "ASHA" ? ASHA_QUICK : QUICK;
   const engine = useAssistantEngine();
@@ -251,7 +255,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
       const el = e.target as HTMLElement | null;
       if (!el || !useAssistant.getState().open) return;
       if (!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
-      if (el.closest('[aria-label="Voice assistant"]')) return;
+      if (el.closest("[data-assistant-panel]")) return;
       setOpen(false);
     };
     document.addEventListener("focusin", onFocus);
@@ -294,14 +298,14 @@ export function VoiceAssistant({ userName }: { userName: string }) {
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.6, opacity: 0 }}
             onClick={() => setOpen(true)}
-            aria-label="Open voice assistant"
+            aria-label={tr("Open voice assistant")}
             className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-full bg-ink py-2 pl-2 pr-5 text-white shadow-glow hover:bg-ink-soft sm:bottom-7 sm:right-7 cursor-pointer"
           >
             <span className="grid size-14 place-items-center rounded-full bg-gradient-to-br from-brand-600 to-brand-800">
               <Mic className="size-7" aria-hidden />
             </span>
             <span className="hidden text-left sm:block">
-              <span className="block text-sm font-bold">Ask Sushra AI</span>
+              <span className="block text-sm font-bold">{tr("Ask Sushra AI")}</span>
               <span className="block text-xs text-brand-200">తెలుగు · हिन्दी · English</span>
             </span>
           </motion.button>
@@ -313,7 +317,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
         {open && (
           <motion.section
             role="dialog"
-            aria-label="Voice assistant"
+            data-assistant-panel aria-label={tr("Voice assistant")}
             initial={{ y: 30, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 30, opacity: 0 }}
@@ -332,14 +336,14 @@ export function VoiceAssistant({ userName }: { userName: string }) {
                     </span>
                   )}
                 </p>
-                <button onClick={() => { setVoiceOn(!voiceOn); if (voiceOn) engine.stopAll(); }} aria-pressed={voiceOn} aria-label={voiceOn ? "Turn spoken replies off" : "Turn spoken replies on"}
-                  className="grid size-9 place-items-center rounded-lg hover:bg-cream cursor-pointer" title="Voice replies">
+                <button onClick={() => { setVoiceOn(!voiceOn); if (voiceOn) engine.stopAll(); }} aria-pressed={voiceOn} aria-label={voiceOn ? tr("Turn spoken replies off") : tr("Turn spoken replies on")}
+                  className="grid size-9 place-items-center rounded-lg hover:bg-cream cursor-pointer" title={tr("Voice replies")}>
                   {voiceOn ? <Volume2 className="size-4.5" /> : <VolumeX className="size-4.5" />}
                 </button>
-                <button onClick={() => setOpen(false)} aria-label="Minimise assistant" title="Minimise" className="grid size-9 place-items-center rounded-lg hover:bg-cream cursor-pointer">
+                <button onClick={() => setOpen(false)} aria-label={tr("Minimise assistant")} title={tr("Minimise")} className="grid size-9 place-items-center rounded-lg hover:bg-cream cursor-pointer">
                   <ChevronDown className="size-5" />
                 </button>
-                <button onClick={() => { engine.stopAll(); clearConversation(); setOpen(false); }} aria-label="Close assistant and end conversation" title="End conversation" className="grid size-9 place-items-center rounded-lg hover:bg-cream cursor-pointer">
+                <button onClick={() => { engine.stopAll(); clearConversation(); setOpen(false); }} aria-label={tr("Close assistant and end conversation")} title={tr("End conversation")} className="grid size-9 place-items-center rounded-lg hover:bg-cream cursor-pointer">
                   <X className="size-5" />
                 </button>
               </div>
@@ -348,7 +352,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
                   <span className={cn("inline-block size-2 shrink-0 rounded-full", listening ? "bg-brand-500 animate-pulse" : status === "idle" ? "bg-slate-300" : "bg-amber-400")} aria-hidden />
                   <span className="truncate">{UI[status]?.[lang] ?? UI.idle[lang]}</span>
                 </p>
-                <div role="group" aria-label="Assistant language" className="flex shrink-0 rounded-lg border border-line bg-white p-0.5">
+                <div role="group" aria-label={tr("Assistant language")} className="flex shrink-0 rounded-lg border border-line bg-white p-0.5">
                   {LANGS.map((l) => (
                     <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} title={LANG_META[l].label}
                       className={cn("h-8 rounded-md px-2.5 text-xs font-bold cursor-pointer", lang === l ? "bg-ink text-white" : "text-ink-soft hover:bg-cream")}>
@@ -361,7 +365,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
 
             {/* Body */}
             <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-              <div role="tablist" aria-label="Voice engine" className="grid grid-cols-2 gap-1 rounded-xl bg-cream p-1 text-xs font-bold">
+              <div role="tablist" aria-label={tr("Voice engine")} className="grid grid-cols-2 gap-1 rounded-xl bg-cream p-1 text-xs font-bold">
                 {(["browser", "studio"] as const).map((m) => (
                   <button key={m} role="tab" aria-selected={mode === m} onClick={() => { if (m === "browser" && studioLive) void studio.disconnect(); setMode(m); }}
                     className={cn("h-8 rounded-lg cursor-pointer", mode === m ? "bg-white text-ink shadow-soft" : "text-muted hover:text-ink")}>
@@ -377,7 +381,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
               {mode === "studio" && (studio.state === "unavailable" || studio.state === "error") && (
                 <p className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-warn">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-                  <span>{studio.state === "error" ? studioErrorText(studio.reason) : UI.studioUnavailable[lang]} <span className="text-xs opacity-75" data-testid="studio-reason">({studio.reason})</span> <button onClick={() => void studio.recheck()} className="underline cursor-pointer">Retry</button></span>
+                  <span>{studio.state === "error" ? tr(studioErrorText(studio.reason)) : UI.studioUnavailable[lang]} <span className="text-xs opacity-75" data-testid="studio-reason">({studio.reason})</span> <button onClick={() => void studio.recheck()} className="underline cursor-pointer">{tr("Retry")}</button></span>
                 </p>
               )}
               {mode === "studio" && studioLive && studio.audioBlocked && (
@@ -400,7 +404,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
               {ttsNotice && (
                 <p className="flex items-start gap-2 rounded-xl border border-line bg-cream p-2.5 text-xs text-ink-soft">
                   <VolumeX className="mt-0.5 size-3.5 shrink-0" />{ttsNotice}
-                  <button onClick={() => setTtsNotice(undefined)} aria-label="Dismiss" className="ml-auto cursor-pointer"><X className="size-3.5" /></button>
+                  <button onClick={() => setTtsNotice(undefined)} aria-label={tr("Dismiss")} className="ml-auto cursor-pointer"><X className="size-3.5" /></button>
                 </p>
               )}
 
@@ -418,7 +422,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
                       </button>
                     ))}
                   </div>
-                  <Link href="/help" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline-offset-4 hover:underline">All voice commands →</Link>
+                  <Link href="/help" className="mt-3 inline-block text-sm font-semibold text-brand-700 underline-offset-4 hover:underline">{tr("All voice commands →")}</Link>
                 </div>
               )}
 
@@ -452,18 +456,18 @@ export function VoiceAssistant({ userName }: { userName: string }) {
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     placeholder={UI.placeholder[lang]}
-                    aria-label="Type a command for the assistant"
+                    aria-label={tr("Type a command for the assistant")}
                     lang={LANG_META[lang].bcp47}
                     className="h-12 w-full rounded-2xl border border-line bg-canvas pl-9 pr-11 text-[0.95rem] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100"
                   />
-                  <button type="submit" aria-label="Send command" className="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-xl text-ink hover:bg-cream cursor-pointer">
+                  <button type="submit" aria-label={tr("Send command")} className="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-xl text-ink hover:bg-cream cursor-pointer">
                     <Send className="size-4.5" />
                   </button>
                 </form>
                 {mode === "studio" ? (
                   <button
                     onClick={() => (studioLive ? void studio.disconnect() : void studio.connect())}
-                    aria-label={studioLive ? "End live voice conversation" : "Start live voice conversation"}
+                    aria-label={studioLive ? tr("End live voice conversation") : tr("Start live voice conversation")}
                     aria-pressed={studioLive}
                     disabled={studio.state === "unavailable" || studio.state === "connecting" || studio.state === "checking" || studio.state === "waking"}
                     className={cn("grid size-14 shrink-0 place-items-center rounded-2xl text-white transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40", studioLive ? "bg-bad hover:bg-red-700" : "bg-brand-600 hover:bg-brand-700")}
@@ -473,7 +477,7 @@ export function VoiceAssistant({ userName }: { userName: string }) {
                 ) : (
                 <button
                   onClick={toggleMic}
-                  aria-label={listening ? "Stop listening" : "Start listening"}
+                  aria-label={listening ? tr("Stop listening") : tr("Start listening")}
                   aria-pressed={listening}
                   disabled={supported === false || status === "processing"}
                   className={cn(

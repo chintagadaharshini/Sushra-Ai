@@ -6,6 +6,7 @@ export const ACTIVITY_LABEL: Record<string, string> = {
   ACCESS_DENIED: "Blocked: not allowed for this account type",
   RATE_LIMITED: "Blocked: too many requests",
   AUDIT_LOG_VIEWED: "Viewed the audit log",
+  PATIENT_VIEW: "Viewed a patient profile",
   RECORD_VIEW: "Viewed a health record",
   RECORD_EXPLAINED: "Got a simple-language explanation",
   RECORD_ADDED: "Added a self-reported record",

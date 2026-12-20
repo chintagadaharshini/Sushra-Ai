@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login } from "./helpers";
+import { login, prepare } from "./helpers";
 
 const unique = () => Date.now().toString().slice(-8);
 
@@ -22,6 +22,7 @@ async function say(page: Page, text: string) {
 }
 
 test("wrong role tab gives a clear message", async ({ page }) => {
+  await prepare(page);
   await page.goto("/login");
   await page.getByRole("radio", { name: /^Doctor/ }).click();
   await page.getByLabel("Email or mobile number").fill("lakshmi@sushra.in");
@@ -73,7 +74,7 @@ test("doctor sees a consenting patient, opens a report and adds a note", async (
   await page.waitForURL("**/patients");
   await expect(page.getByTestId("patient-row")).toHaveCount(1);
   await page.getByTestId("patient-row").first().click();
-  await expect(page.getByTestId("patient-name")).toHaveText("Lakshmi Devi Konda");
+  await expect(page.getByTestId("patient-name")).toContainText("Lakshmi Devi Konda");
   await page.getByLabel("Reason for visit").fill("Review of blood tests");
   await page.getByLabel("Plan (one item per line)").fill("Continue iron supplement");
   await page.getByRole("button", { name: "Save note" }).click();
