@@ -304,7 +304,7 @@ Description: [NFR/NFR.md](NFR/NFR.md). Files: [NFR/FILES.md](NFR/FILES.md).
 | NFR-08 | Data integrity and recovery | `reminders.test.ts`; workspace seed re-run | Seed idempotent (counts unchanged after two re-runs) | ✅ | | |
 | NFR-09 | Interoperability | `e2e/scenarios.spec.ts`, `access-control.test.ts` (ABDM stub refuses) | Stub test passed. FHIR browser scenario not run | 🟡 | | |
 | NFR-10 | Maintainability | `tsc --noEmit`, `next build` | Both passed | ✅ | | |
-| NFR-11 | Automated tests, coverage ≥ 60% | `npm test` | 342/342. Statements 78.9%, branches 69.9%, functions 79.4%, lines 82.3% | ✅ | | |
+| NFR-11 | Automated tests, coverage ≥ 60% | `npm test` | 349/349. Statements 78.9%, branches 69.7%, functions 79.9%, lines 82.2% | ✅ | | |
 | NFR-12 | Main user flow, end to end | `tests/integration/main-flow.test.ts` | 13/13 | ✅ | | |
 | NFR-13 | One-command setup | `npm run up`, `docker compose up` | `npm run up`: clean clone to running app in 6 min 17 s. Docker files not run yet | ✅ `npm run up` · ⬜ Docker | | |
 

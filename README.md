@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.png" />
@@ -24,7 +24,9 @@ A voice-first digital health platform for **patients**, **doctors** and **ASHA w
 
 **Theme 03 — HealthTech & Bio-Innovation**
 
-[Live Demo](#-live-demo) · [Requirements](#-requirements-r1-to-r5-and-nfr) · [Evidence](EVIDENCE.md) · [Demo Logins](#-demo-login-credentials) · [Screenshots](#-screenshots) · [Run Locally](#-installation-and-setup) · [Limitations](#-implemented-features-and-current-limitations)
+**Team code:** `HWA26-RKBB` · HackWithAditya 2026 · Phase 2 final submission (tag `phase2-final`)
+
+[Live Demo](#-live-demo) · [Requirements](#-requirements-r1-to-r5-and-nfr) · [Evidence](EVIDENCE.md) · [Demo Logins](#-demo-login-credentials-and-seed-data) · [Screenshots](#-screenshots) · [Run Locally](#-installation-and-setup) · [Limitations](#-implemented-features-and-current-limitations)
 
 </div>
 
@@ -34,7 +36,7 @@ A voice-first digital health platform for **patients**, **doctors** and **ASHA w
 
 > ### ▶ Working prototype: **[https://sushra-ai-6m5l.onrender.com](https://sushra-ai-6m5l.onrender.com)**
 >
-> This is the deployed, working version of Sushra AI. Open it in **Chrome or Edge** (for voice input) and sign in with any [demo account below](#-demo-login-credentials).
+> This is the deployed, working version of Sushra AI. Open it in **Chrome or Edge** (for voice input) and sign in with any [demo account below](#-demo-login-credentials-and-seed-data).
 
 ---
 
@@ -57,7 +59,9 @@ All three roles use the **same voice assistant** (bottom-right button, or **Alt 
 
 ---
 
-## 🆕 What's new in Sushra AI 2.0 (pre-hackathon baseline)
+## 🆕 Sushra AI 2.0 baseline (built before Phase 2)
+
+These features existed before the Phase 2 requirements. The Phase 2 work (R1 to R5) is described in the next section.
 
 | | |
 |---|---|
@@ -138,60 +142,193 @@ Where the existing security, safety, reliability, performance, accessibility and
 - Every action follows: *speech → intent → validation → confirmation → action → verification → spoken reply*. Failure is reported honestly.
 - Remembers context across turns ("open my records" → "open the latest one" → "explain it in Telugu").
 
+### 🆕 Added in Phase 2
+- **Health trends (R2)** — charts for all 19 lab tests the report parser supports, plus home readings; grouped filters (blood sugar, blood count, cholesterol, thyroid, kidney and others); units are never mixed; each point links to its report. Care roles see trends only while consent is active.
+- **Secure QR sharing (R3)** — the patient picks records and a duration, gets a QR link for a doctor, sees every view, and can revoke it at any time. Links can only be created on screen, never by voice.
+- **Encryption at rest (R3)** — record content, lab values and uploaded file names are stored encrypted with AES-256-GCM.
+- **Administrator console (R4)** — a read-only audit log that holds no health data; central 401/403 checks, input validation (400) and per-user rate limits (429) on every API.
+- **Languages and accessibility (R5)** — every screen in English, Telugu and Hindi (EN / हिं / తె switch), a separate assistant language, **Read aloud** for key results and alerts, a 360 px phone layout and a replayable five-step introduction.
+
 ---
 
-## 🔑 Demo Login Credentials
+## 🔑 Demo Login Credentials and Seed Data
 
-> **These are seeded demonstration accounts** created by `prisma/seed.ts`. They contain only fictional data.
+> All accounts and records are **fictional sample data** created by `prisma/seed.ts` (run by `npm run setup`).
 
 <div align="center">
 
 ### Common password: `Sushra@123`
 
-| Role | Email | Mobile (also works) |
-|:---:|:---|:---:|
-| 🧑‍🦳 **Patient** | `lakshmi@sushra.in` | `9000000001` |
-| 🩺 **Doctor** | `dr.srinivas@sushra.in` | `9000000003` |
-| 🤝 **ASHA Worker** | `padma.asha@sushra.in` | `9000000004` |
+| Role | Email | Mobile (also works) | Sign in with |
+|:---:|:---|:---:|:---|
+| 🧑‍🦳 **Patient** | `lakshmi@sushra.in` | `9000000001` | **Patient** tab |
+| 🧑‍🦳 **Patient (shares with no one)** | `ravi@sushra.in` | `9000000002` | **Patient** tab |
+| 🩺 **Doctor** | `dr.srinivas@sushra.in` | `9000000003` | **Doctor** tab |
+| 🤝 **ASHA Worker** | `padma.asha@sushra.in` | `9000000004` | **ASHA worker** tab |
+| 🛡️ **Administrator** | `admin@sushra.in` | `9000000005` | **"Administrator? Sign in here"** link under the form |
 
 </div>
 
 **How to log in**
 1. Open the [live prototype](https://sushra-ai-6m5l.onrender.com) (or `http://localhost:3000` locally) and click **Sign in**.
-2. Choose the role tab — **Patient**, **Doctor** or **ASHA worker**. The tab must match the account; picking the wrong one shows which role the account belongs to.
-3. Enter the email (or mobile number) and the password `Sushra@123`, then click **Sign in as …**.
+2. Choose the role tab that matches the account. For the administrator, click **Administrator? Sign in here** below the form.
+3. Enter the email (or mobile number) and `Sushra@123`, then click **Sign in as …**.
 
-An extra seeded patient, `ravi@sushra.in` (`9000000002`), shares records with no one — useful for checking that doctors and ASHA workers cannot see unshared patients.
+### What the seed creates
 
-**Try these after signing in as the patient:** open the assistant and type or say *"Show me my latest blood test report"*, then *"Explain it in Telugu"*.
+| Account | Seeded data | Use it to check |
+|---|---|---|
+| Lakshmi (patient) | Lab reports (two blood counts, blood sugar with HbA1c, lipid profile, thyroid), a consultation, a prescription, a chest X-ray report, an ASHA home visit and a self-entered BP log. Shares records with Dr. Srinivas and Padma | Report explanations, R2 trends, R3 QR sharing, R5 languages and read-aloud |
+| Ravi (patient) | His own records; shares with nobody | Doctors and ASHA workers cannot see unshared patients |
+| Dr. Srinivas (doctor) | Sees Lakshmi only | Consent-based access, notes and prescriptions |
+| Padma (ASHA worker) | **26 patients**: Lakshmi plus a 25-patient workspace (`prisma/seed-asha-workspace.ts`), 8 past home visits and 2 reminders. Two patients named Sunita and a second Lakshmi exist on purpose. One more patient, Meena, has **revoked** consent | R1 voice workflow ("select patient 20"); the assistant asks instead of guessing between same names; a revoked patient never appears |
+| Admin | No health data | R4 audit log console |
+
+- `npm run db:seed` resets **all** demo data (it deletes and recreates the seeded rows).
+- `npx tsx prisma/seed-asha-workspace.ts --apply` adds only the ASHA workspace. It is idempotent: running it again changes nothing.
+- Records are encrypted with `DATA_ENCRYPTION_KEY`. If you change the key later, existing records can no longer be read; run `npm run db:seed` again.
+
+**Try these**
+- Patient: open the assistant (bottom-right button or **Alt + V**) and say or type *"Show me my latest blood test report"*, then *"Explain it in Telugu"*.
+- ASHA worker: *"select patient 20"*, then *"add visit BP 130 over 85 weight 62 kg"*, and answer **Yes** on the confirmation card. Telugu and Hindi examples are in the [R1 section](#r1--multilingual-voice-workflow).
 
 ---
 
 ## 📸 Screenshots
 
+Captured from the running application with the seeded demo data (fictional people only). Files are in [`docs/screenshots/`](docs/screenshots/).
+
+### R1 · Multilingual voice workflow (ASHA worker)
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/01-landing.png" alt="Landing page" /><br/><sub><b>Landing page</b></sub></td>
-    <td width="50%"><img src="docs/screenshots/02-login.png" alt="Role-based sign in" /><br/><sub><b>Role-based sign-in</b></sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/36_asha_dashboard.png" alt="ASHA dashboard: 26 patients, "Who needs you today" with Read aloud" /><br/><sub>ASHA dashboard: 26 patients, "Who needs you today" with Read aloud</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/37_asha_patient_list.png" alt="Numbered patient list, so "select patient 20" works by voice" /><br/><sub>Numbered patient list, so "select patient 20" works by voice</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/03-patient-dashboard.png" alt="Patient dashboard" /><br/><sub><b>Patient</b> — dashboard</sub></td>
-    <td><img src="docs/screenshots/04-patient-report-telugu.png" alt="Report explained in Telugu" /><br/><sub><b>Patient</b> — CBC report explained in Telugu by voice</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/21_R1_voice_confirm_before_saving.png" alt="Spoken reading shown on a confirmation card, nothing saved yet" /><br/><sub>Spoken reading shown on a confirmation card, nothing saved yet</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/22_R1_voice_saved.png" alt="Saved only after the user answers "yes"" /><br/><sub>Saved only after the user answers "yes"</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/05-patient-facilities.png" alt="Facility search by voice" /><br/><sub><b>Patient</b> — "Find hospitals near Visakhapatnam"</sub></td>
-    <td><img src="docs/screenshots/06-doctor-dashboard.png" alt="Doctor dashboard" /><br/><sub><b>Doctor</b> — workspace</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/07-doctor-patient.png" alt="Doctor viewing a shared patient" /><br/><sub><b>Doctor</b> — shared patient, notes &amp; prescriptions</sub></td>
-    <td><img src="docs/screenshots/08-asha-dashboard.png" alt="ASHA dashboard" /><br/><sub><b>ASHA worker</b> — workspace</sub></td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center"><img src="docs/screenshots/09-asha-register.png" alt="ASHA assisted registration by Telugu voice command" width="50%" /><br/><sub><b>ASHA worker</b> — assisted registration opened by a Telugu voice command</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/23_R1_voice_booking_telugu.png" alt="Telugu voice command fills the appointment form, then asks to confirm" /><br/><sub>Telugu voice command fills the appointment form, then asks to confirm</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/38_asha_register_patient.png" alt="Assisted registration with recorded consent" /><br/><sub>Assisted registration with recorded consent</sub></td>
   </tr>
 </table>
 
-<sub>Screenshots were captured from the running application with the seeded demo data (Browser voice, typed commands).</sub>
+### R2 · Health trends
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/11_R2_health_trends.png" alt="Trend charts with grouped filters, lab range bands and source reports" /><br/><sub>Trend charts with grouped filters, lab range bands and source reports</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/12_health_timeline.png" alt="Unified timeline: reports, notes, visits, readings, care tasks" /><br/><sub>Unified timeline: reports, notes, visits, readings, care tasks</sub></td>
+  </tr>
+</table>
+
+### Report upload and explanation (source data for R2 trends)
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/06_R2_health_records.png" alt="Health records with source and verification labels" /><br/><sub>Health records with source and verification labels</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/07_R2_upload_values_read.png" alt="Uploaded report: values read with their source line, patient checks them" /><br/><sub>Uploaded report: values read with their source line, patient checks them</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/08_R2_range_not_recognised_flag.png" alt="Unrecognised range or test name is flagged, never guessed" /><br/><sub>Unrecognised range or test name is flagged, never guessed</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/09_R2_saved_lab_record.png" alt="Saved report compared only with the lab's printed ranges" /><br/><sub>Saved report compared only with the lab's printed ranges</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/10_R2_explain_telugu.png" alt="Plain-language explanation in Telugu, grounded in the report" /><br/><sub>Plain-language explanation in Telugu, grounded in the report</sub></td>
+    <td width="50%"></td>
+  </tr>
+</table>
+
+### R3 · Secure QR sharing
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/18_R3_privacy_sharing.png" alt="Privacy & sharing: temporary doctor access and care team" /><br/><sub>Privacy & sharing: temporary doctor access and care team</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/19_R3_share_dialog.png" alt="Choose records and an expiry time" /><br/><sub>Choose records and an expiry time</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/20_R3_qr_code_link.png" alt="QR code and link, shown once" /><br/><sub>QR code and link, shown once</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/35_R3_doctor_opens_shared_link.png" alt="Doctor's read-only view with the remaining time" /><br/><sub>Doctor's read-only view with the remaining time</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/40_R3_access_log_and_active_links.png" alt="Patient sees the active link, a Revoke button and who viewed it" /><br/><sub>Patient sees the active link, a Revoke button and who viewed it</sub></td>
+    <td width="50%"></td>
+  </tr>
+</table>
+
+### R4 · Roles, audit log and access control
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/39_R4_admin_audit_log.png" alt="Administrator console: audit log with no health data" /><br/><sub>Administrator console: audit log with no health data</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/32_R4_doctor_patients_consented_only.png" alt="Doctor sees only patients who consented" /><br/><sub>Doctor sees only patients who consented</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/33_R4_doctor_redirected_from_admin.png" alt="Doctor opening the admin page is sent back to their dashboard" /><br/><sub>Doctor opening the admin page is sent back to their dashboard</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/41_R4_patient_redirected_from_admin.png" alt="Patient opening the admin page is sent back to their dashboard" /><br/><sub>Patient opening the admin page is sent back to their dashboard</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/42_R4_patient_redirected_from_patient_list.png" alt="Patient opening the care-team patient list is sent back" /><br/><sub>Patient opening the care-team patient list is sent back</sub></td>
+    <td width="50%"></td>
+  </tr>
+</table>
+
+### R5 · Languages and accessibility
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/01_R5_login_english.png" alt="Sign-in in English, with the EN / हिं / తె switch" /><br/><sub>Sign-in in English, with the EN / हिं / తె switch</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/03_R5_login_telugu.png" alt="Sign-in in Telugu" /><br/><sub>Sign-in in Telugu</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/04_R5_login_hindi.png" alt="Sign-in in Hindi" /><br/><sub>Sign-in in Hindi</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/02_R5_register_english.png" alt="Registration" /><br/><sub>Registration</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/24_R5_dashboard_telugu.png" alt="Patient dashboard in Telugu, with Read aloud" /><br/><sub>Patient dashboard in Telugu, with Read aloud</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/26_R5_dashboard_hindi.png" alt="Patient dashboard in Hindi" /><br/><sub>Patient dashboard in Hindi</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/25_R5_records_telugu.png" alt="Health records in Telugu" /><br/><sub>Health records in Telugu</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/27_R5_records_hindi.png" alt="Health records in Hindi" /><br/><sub>Health records in Hindi</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/17_help_voice_guide.png" alt="Help & voice guide in three languages, "Show the introduction again"" /><br/><sub>Help & voice guide in three languages, "Show the introduction again"</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/16_profile_preferences.png" alt="Preferences: language, text size, spoken replies, high contrast" /><br/><sub>Preferences: language, text size, spoken replies, high contrast</sub></td>
+  </tr>
+</table>
+
+**Phone layout, 360 px wide, Telugu**
+
+<table>
+  <tr>
+    <td align="center" valign="top"><img src="docs/screenshots/28_R5_phone_360px_dashboard_telugu.png" alt="360 px Dashboard" width="220" /><br/><sub>Dashboard</sub></td>
+    <td align="center" valign="top"><img src="docs/screenshots/29_R5_phone_360px_records_telugu.png" alt="360 px Records" width="220" /><br/><sub>Records</sub></td>
+    <td align="center" valign="top"><img src="docs/screenshots/30_R5_phone_360px_trends_telugu.png" alt="360 px Trends" width="220" /><br/><sub>Trends</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More screens</b> (patient, doctor, appointments, facilities)</summary>
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/05_dashboard_patient.png" alt="Patient dashboard" /><br/><sub>Patient dashboard</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/13_care_plan.png" alt="Care plan: follow-ups, referrals and barriers" /><br/><sub>Care plan: follow-ups, referrals and barriers</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/14_R1_appointments.png" alt="Appointments" /><br/><sub>Appointments</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/15_facilities.png" alt="Facility finder" /><br/><sub>Facility finder</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/31_doctor_dashboard.png" alt="Doctor dashboard" /><br/><sub>Doctor dashboard</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/34_doctor_patient_view.png" alt="Doctor's view of a consented patient, with notes and prescriptions" /><br/><sub>Doctor's view of a consented patient, with notes and prescriptions</sub></td>
+  </tr>
+</table>
+
+</details>
 
 ---
 
@@ -206,7 +343,9 @@ An extra seeded patient, `ravi@sushra.in` (`9000000002`), shares records with no
 | **Studio voice agent** | Python · FastAPI · Uvicorn · Pipecat 1.17 · WebSocket transport (SmallWebRTC for local use) · Silero VAD · Sarvam AI Saaras (STT) & Bulbul (TTS) · Groq LLM with tool calling |
 | **Optional LLM fallback** | Anthropic API (server-side only) for unusual phrasings and AI-worded explanations, after user consent |
 | **Interoperability** | HL7 FHIR R4 Bundle export · ABDM provider interfaces (local provider + sandbox stub) |
-| **Testing** | Vitest · Playwright · pytest |
+| **Security and privacy** | AES-256-GCM field encryption (Node `crypto`) through a Prisma client extension · hashed, expiring, revocable share tokens · QR codes (`qrcode`) · central role checks and rate limits |
+| **Languages** | English, Telugu and Hindi message catalogue (`src/lib/i18n/`) for every screen · Web Speech / Sarvam Bulbul for read-aloud |
+| **Testing** | Vitest · Playwright · axe-core (WCAG 2.1 A/AA) · pytest |
 
 ---
 
@@ -259,6 +398,32 @@ flowchart LR
 - **Browser voice** runs entirely in the browser and the Next.js app — no keys needed.
 - **Studio voice** is a separate Python service. The Pipecat bot **never touches patient data**: each LLM tool call is validated in Python (`voice-agent/actions.py`), sent as an RTVI message over the WebSocket to the signed-in browser, executed by the **same** guarded executor (`src/lib/voice/executor.ts`), and the verified result is spoken back.
 - The voice agent is reachable only through the authenticated Next.js proxy, protected by a shared secret.
+- **Encryption at rest (R3):** every database access goes through an encrypting Prisma client (`src/server/encrypted-client.ts`, `src/server/record-cipher.ts`), so record content is sealed before it is written and opened only after an access check.
+- **Share links (R3):** only a hash of each token is stored; links expire, can be revoked and every view is audited (`src/server/share.ts`).
+- **Access control (R4):** each API route is wrapped by `withAuth` / `withAdmin` in `src/server/http.ts`, which returns 401, 403, 400 or 429 and records denials in the audit log.
+- **Languages (R5):** the interface text comes from `src/lib/i18n/messages.ts`; the website language and the assistant language are chosen separately.
+
+Requirement-level design notes: [R1/ARCHITECTURE.md](R1/ARCHITECTURE.md) · [R3/R3.md](R3/R3.md) · [R4/R4.md](R4/R4.md) · [R5/R5.md](R5/R5.md).
+
+---
+
+## 📁 Repository Structure
+
+```text
+Sushra-Ai/
+├── README.md, EVIDENCE.md     overview and requirement-by-requirement evidence
+├── R1/ R2/ R3/ R4/ R5/ NFR/   one folder per requirement: description + FILES.md (where its code lives)
+├── src/                       Next.js app: pages (app/), API routes (app/api/), components, lib, server
+├── prisma/                    schema, migrations, seed.ts, seed-asha-workspace.ts
+├── voice-agent/               optional Python Studio voice service (Pipecat, Sarvam, Groq)
+├── tests/                     Vitest unit, benchmark and database tests
+├── e2e/                       Playwright browser tests
+├── scripts/                   offline migration, encryption migration, R3 helpers
+├── samples/reports/           synthetic lab-report PDFs for the upload parser
+└── docs/                      architecture, security, deployment, devlog, screenshots
+```
+
+The requirement folders hold documentation only. The code stays in `src/`, `prisma/`, `voice-agent/`, `tests/` and `e2e/`, so nothing is duplicated and imports are unchanged.
 
 ---
 
@@ -277,7 +442,7 @@ docker compose up     # needs only Docker
 npm run up            # needs only Node.js 20+ (no Docker, no PostgreSQL)
 ```
 
-Open **http://localhost:3000** and sign in with a [demo account](#-demo-login-credentials). The first start takes several minutes (it downloads packages and builds the app); later starts take under a minute.
+Open **http://localhost:3000** and sign in with a [demo account](#-demo-login-credentials-and-seed-data). The first start takes several minutes (it downloads packages and builds the app); later starts take under a minute.
 
 Both commands create random secrets, prepare the database, load the demo data **only if the database is empty**, and start the production build. `npm run up` writes the secrets to `.env` (an existing `.env` is never changed) and, if that `.env` was created by it, runs its own PostgreSQL 16 inside `.local/` on port 55433. Stop with **Ctrl+C**.
 
@@ -291,45 +456,58 @@ The steps below are for setting everything up by hand.
 | Tool | Version | Needed for |
 |---|---|---|
 | [Node.js](https://nodejs.org/) | 20 or newer | Web app |
-| [Git](https://git-scm.com/download/win) | any recent | Cloning |
+| [PostgreSQL](https://www.postgresql.org/) | 14 or newer (Docker is easiest) | Database |
+| [Git](https://git-scm.com/) | any recent | Cloning |
 | Chrome or Edge | latest | Voice input (Firefox has no speech recognition) |
 | [Python](https://www.python.org/downloads/) | 3.11 or newer | *Only* for the optional Studio voice agent |
 
 ### Steps (Windows — PowerShell)
 
 ```powershell
-# 1. Clone the repository
-git clone https://github.com/chintagadaharshini/Sushra-Ai.git
+# 1. Clone the repository and open the folder
+git clone <repository-url> Sushra-Ai
 cd Sushra-Ai
 
-# 2. Start PostgreSQL (any PostgreSQL 14+ works; Docker shown here)
+# 2. Start PostgreSQL (Docker shown; any PostgreSQL 14+ works)
 docker run -d --name sushra-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=sushra -p 5432:5432 postgres:16
 
-# 3. Create your local environment file
+# 3. Create your environment file
 copy .env.example .env
-#    Open .env: set SESSION_SECRET to any long random string; DATABASE_URL already matches the Docker command
 
-# 4. Install dependencies (also generates the Prisma client)
+# 4. Generate the two secrets and paste them into .env
+node -e "console.log('SESSION_SECRET=' + require('crypto').randomBytes(32).toString('hex'))"
+node -e "console.log('DATA_ENCRYPTION_KEY=' + require('crypto').randomBytes(32).toString('base64'))"
+#    DATABASE_URL in .env already matches the Docker command above.
+#    DATA_ENCRYPTION_KEY is REQUIRED: the seed and the app encrypt health records with it.
+
+# 5. Install dependencies (also generates the Prisma client)
 npm install
 
-# 5. Create the tables and load the demo data
+# 6. Create the tables and load the demo data (includes the 25-patient ASHA workspace)
 npm run setup
+
+# 7. Start the app, then open http://localhost:3000
+npm run dev
 ```
 
 <details>
 <summary>macOS / Linux equivalents</summary>
 
 ```bash
-git clone https://github.com/chintagadaharshini/Sushra-Ai.git
+git clone <repository-url> Sushra-Ai
 cd Sushra-Ai
 docker run -d --name sushra-db -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=sushra -p 5432:5432 postgres:16
 cp .env.example .env
+node -e "console.log('SESSION_SECRET=' + require('crypto').randomBytes(32).toString('hex'))"
+node -e "console.log('DATA_ENCRYPTION_KEY=' + require('crypto').randomBytes(32).toString('base64'))"
+# paste both lines into .env
 npm install
 npm run setup
+npm run dev
 ```
 </details>
 
-> **If `npm run setup` fails because your network blocks Prisma's engine download**, use the offline route instead
+> **If `npm run setup` fails because your network blocks Prisma's engine download**, use the offline route
 > (it recreates the schema in the `DATABASE_URL` database, deleting existing data):
 > ```powershell
 > node scripts/apply-migrations-offline.mjs
@@ -337,6 +515,11 @@ npm run setup
 > ```
 > `npm test` starts its own test database. To use yours instead, set `TEST_DATABASE_URL` (the name must end in `_test`; it is wiped on every run).
 > Reset the demo data at any time with `npm run db:seed`.
+
+**Common problems**
+- `DATA_ENCRYPTION_KEY must be 32 bytes encoded as base64` → step 4 was skipped or the value was cut off.
+- `DATABASE_URL is not set` → `.env` is missing or not in the project folder.
+- Sign-in says the account belongs to another role → pick the matching role tab (see [Demo logins](#-demo-login-credentials-and-seed-data)).
 
 ---
 
@@ -362,6 +545,7 @@ Copy the provided templates — **never commit your real `.env` files** (they ar
 | `VOICE_AGENT_PUBLIC_URL` | optional | Voice agent address as seen by the browser, if different from `VOICE_AGENT_URL` |
 | `VOICE_AGENT_SHARED_SECRET` | optional | Must equal the same variable in `voice-agent/.env` |
 | `NEXT_PUBLIC_PIPECAT_MEDIA_MANAGER` | optional | `daily` uses Daily's device manager instead of the default WebAudio recorder/player |
+| `TEST_DATABASE_URL` | tests only | Use your own database for `npm test` (name must end in `_test`; wiped on every run). Not set: `npm test` starts its own |
 
 ### Voice agent — `voice-agent/.env` (from `voice-agent/.env.example`)
 
@@ -388,7 +572,7 @@ Copy the provided templates — **never commit your real `.env` files** (they ar
 ```powershell
 npm run dev
 ```
-Open **http://localhost:3000** and sign in with a [demo account](#-demo-login-credentials).
+Open **http://localhost:3000** and sign in with a [demo account](#-demo-login-credentials-and-seed-data).
 
 For a production build: `npm run build` then `npm run start`.
 
@@ -419,6 +603,16 @@ Restart `npm run dev`, open the assistant, choose **Studio voice · Sarvam**, ta
 
 ### 3. Tests and performance
 
+| Command | What it runs | Needs |
+|---|---|---|
+| `npx vitest run -c vitest.isolated.config.mts` | Pure unit tests, including R1 and R4 | Nothing (no database, no network) |
+| `npx vitest run -c vitest.benchmark.config.mts` | Frozen 40-command R1 intent and slot benchmark | Nothing |
+| `npm test` | Full Vitest suite (all requirements) with coverage | Nothing (starts its own test database) |
+| `npm run perf` | Voice-action and API timing | Nothing (starts its own database) |
+| `npm run typecheck` · `npm run build` | TypeScript and production build | — |
+| `npm run e2e` | Playwright browser tests (first run: `npx playwright install chromium`) | Running database with seed data |
+| `cd voice-agent; pytest -q` | Voice-agent tool validation | Python environment from step 2 |
+
 ```powershell
 npm test                   # all unit + integration tests with coverage (starts its own test database)
 npm run perf               # voice-action and API timing; fails if a voice action takes 4 s or more
@@ -427,6 +621,17 @@ npm run typecheck          # TypeScript
 npm run e2e                # Playwright browser tests (first run: npx playwright install chromium)
 cd voice-agent; pytest -q  # Python tool-validation tests
 ```
+
+**Latest recorded run (20 Dec 2026)** — details and commands in [EVIDENCE.md](EVIDENCE.md) and [R1/TESTING.md](R1/TESTING.md):
+
+| Suite | Result |
+|---|---|
+| Isolated suite (no database) | 202 / 202 passed |
+| R1 benchmark | 38 / 38 passed · text intents 40/40 · slots 60/60 |
+| Full Vitest (`npm test`) | 349 / 349 passed · 78.9% of statements covered |
+| Playwright R1 voice workflow | 6 / 6 passed, two consecutive runs |
+| Voice agent pytest | 24 / 24 passed |
+| `tsc --noEmit` · `next build` | pass · pass |
 
 - `npm test` fails if coverage of the backend and logic (`src/server`, `src/lib`, `src/app/api`) drops below **60%**. Details: `coverage/index.html`. One file only: `npm test -- tests/integration`.
 - The main user journey (sign up → upload report → trend → QR share → doctor → ASHA worker → revoke → audit) is `tests/integration/main-flow.test.ts`.
@@ -437,91 +642,50 @@ cd voice-agent; pytest -q  # Python tool-validation tests
 
 ## ✅ Implemented Features and Current Limitations
 
-### Implemented (in this repository)
-- Role-based registration and sign-in for **Patient, Doctor and ASHA worker** (email or mobile + password).
+### Implemented (on `main`)
+- Role-based registration and sign-in for **Patient, Doctor, ASHA worker** and a seeded **Administrator** (email or mobile + password).
 - Consent-based care access with 1–12 month sharing, revoke and automatic expiry.
-- Patient records, lab results vs. lab reference ranges, appointments, facility search, preferences, activity log.
+- Patient records, lab results vs. lab reference ranges, report upload (PDF or photo, patient confirms values), voice health diary, unified timeline, care tasks and referrals, appointments, facility search, preferences, activity log.
 - Doctor consultation notes and prescriptions; ASHA assisted registration and home visits.
-- Trilingual (Telugu/Hindi/English) voice assistant: **Browser voice** (no keys) and **Studio voice** (Pipecat + Sarvam + Groq).
-- Grounded report explanations in three languages; HL7 FHIR R4 export per record.
-- Security: confirmation before data changes, write-field whitelists, refusal of Aadhaar/OTP/password input, audit log without transcripts.
-
-**Verified locally on 25 Nov 2026:** `npm run typecheck` ✔ · `npm run build` ✔ · `npm test` — 112 passed · `npm run e2e` — 21 passed (1 optional audio test skipped) · `pytest` — 6 passed · all three demo logins ✔.
+- **R1** — ASHA voice workflow in English, Telugu and Hindi: select a patient, add a home visit and set a reminder, always confirmed before saving.
+- **R2** — health trends for 19 lab tests and home readings with grouped filters.
+- **R3** — time-limited, revocable QR record sharing with view audit; AES-256-GCM encryption of stored record content.
+- **R4** — administrator audit console, central 401/403/400/429 handling, per-user rate limits.
+- **R5** — every screen in three languages, read-aloud, 360 px layout, replayable introduction.
+- Trilingual voice assistant: **Browser voice** (no keys) and **Studio voice** (Pipecat + Sarvam + Groq); grounded report explanations; HL7 FHIR R4 export per record.
+- Safety: confirmation before data changes, write-field whitelists, refusal of Aadhaar/OTP/password input, audit log without transcripts or health data.
 
 ### Current limitations
-- **ABDM / ABHA:** there is **no live ABDM connectivity**. `DATA_MODE=abdm_sandbox` switches to a stub (`src/server/abdm/sandbox-provider.ts`) that refuses safely; no ABDM endpoints are called. In-app sharing consents are not ABDM consent artefacts. See [docs/ABDM_INTEGRATION.md](docs/ABDM_INTEGRATION.md) for the plan.
-- **Live Sarvam/Groq calls** were not verified in the build environment (no keys); the WebSocket transport, audio playback and tool bridge are tested end-to-end with loopback bots (`e2e/studio-audio.spec.ts`). Deployment and verification steps: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-- Browser voice depends on the browser's speech service (best in Chrome/Edge; none in Firefox). Telugu speech output needs a Telugu voice on the device — often missing on Windows — unless the Studio voice service is running.
-- Language is selected explicitly (EN / हिं / తె); automatic language detection is not enabled.
-- Doctor registration numbers are not checked against a medical council; ASHA IDs are self-declared. No OTP login, account verification or password reset.
-- Appointment requests are not confirmed by any facility workflow. The facility directory is fictional.
-- FHIR export uses local demo codes (not validated LOINC/SNOMED).
+- **Live speech accuracy has not been measured.** The R1 accuracy figures come from typed text commands; there is no recorded-audio test set yet.
+- **R1:** opening a *specific* record inside a patient by voice is not implemented (tap the record, then say "explain it").
+- **Not yet run:** Playwright tests for R2, R3, R5 and the FHIR scenario; two R3 unit tests need their own database (see Tests).
+- **ABDM / ABHA:** there is **no live ABDM connectivity**. `DATA_MODE=abdm_sandbox` switches to a stub (`src/server/abdm/sandbox-provider.ts`) that refuses safely. In-app consents are not ABDM consent artefacts. Plan: [docs/ABDM_INTEGRATION.md](docs/ABDM_INTEGRATION.md).
+- **Studio voice** live Sarvam/Groq calls depend on your API keys; transport, audio and tool bridge are tested with loopback bots (`e2e/studio-audio.spec.ts`). Deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+- Browser voice depends on the browser's speech service (best in Chrome/Edge; none in Firefox). Telugu speech output needs a Telugu voice on the device unless the Studio voice service is running.
+- Language is chosen explicitly (EN / हिं / తె); automatic language detection is not enabled.
+- Doctor registration numbers are not checked against a medical council; ASHA IDs are self-declared. No OTP login or password reset.
+- Appointment requests are not confirmed by a facility workflow; the facility directory is fictional. FHIR export uses local demo codes, not validated LOINC/SNOMED.
 
-Full details: **[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)**.
-
----
-
-## ⏱️ 48-Hour Hackathon Feasibility and Proposed Enhancements
-
-> 🟡 **All three items below are planned enhancements.** They are **not implemented** in the current source code, except where a related building block is noted.
-
-### A. Healthcare Conversational AI — *planned*
-Today the LLMs (Groq in Studio voice, optional Anthropic fallback) only map speech to **validated app actions**; there is no open-ended health conversation.
-
-| | |
-|---|---|
-| **Proposed implementation** | Add a "health questions" mode that sends the user's question to an existing pretrained LLM with a healthcare system prompt, retrieval over a small curated knowledge base (e.g. government health guidance), the patient's preferred language, and strict guardrails: no diagnosis, no dosing, always "consult your doctor", emergency escalation text. Reuse the existing Sarvam STT/TTS for Telugu/Hindi speech. |
-| **Suitable technologies** | Groq or Anthropic API (already wired), a lightweight vector store (e.g. SQLite + embeddings or Chroma), Sarvam Saaras/Bulbul, Zod/Pydantic output validation. |
-| **48-hour feasibility** | ✅ Realistic — prompting + retrieval over a small curated corpus on top of an existing API. **No foundation model is trained from scratch.** |
-| **Dependencies & challenges** | API keys and rate limits; curating trustworthy content; hallucination risk; quality of Telugu medical terms; medical-safety review. |
-| **Fallback** | Answer only from a fixed FAQ set of reviewed answers in three languages; otherwise say "please ask your doctor or ASHA worker". |
-
-### B. Daily Patient Health Tracker — *planned*
-Building blocks that exist: a `PATIENT_NOTE` (self-reported) record type, ASHA home-visit vitals, a seeded self-entered BP log, and a haemoglobin trend chart. **Patients cannot yet add their own daily entries.**
-
-| | |
-|---|---|
-| **Proposed implementation** | New `DailyHealthEntry` table (date, BP, sugar, weight, symptoms, mood/notes) linked to the patient; patient form and voice command ("record my BP 130 by 85") with confirmation; date-wise history and trend charts; doctors see entries **only** under an active patient consent (reusing the existing consent check). |
-| **Suitable technologies** | Prisma migration, Next.js route handler + Zod, existing `TrendChart` component, existing voice executor and confirmation flow. |
-| **48-hour feasibility** | ✅ Realistic — fits the current data model, consent logic and UI patterns. |
-| **Dependencies & challenges** | Input validation for vitals, avoiding duplicate entries per day, keeping the voice flow safe, clearly labelling data as patient-reported. |
-| **Fallback** | Store entries as `PATIENT_NOTE` health records (already supported type) and show a simple date-wise list instead of charts. |
-
-### C. Prescription Intelligence — *planned*
-Today doctors type prescriptions manually (medicine, dose, frequency, duration). **No OCR or image processing exists.**
-
-| | |
-|---|---|
-| **Proposed implementation** | Upload a photo of a printed or handwritten prescription → OCR / vision model extracts text → structure into medicine name, dose, frequency, duration and instructions → show each field with a **confidence indicator** → the record stays **"unverified"** until a doctor reviews and confirms it. |
-| **Suitable technologies** | A vision-capable LLM API or OCR engine (e.g. Tesseract for printed text), Zod schema for structured output, the existing prescription form for doctor review. |
-| **48-hour feasibility** | 🟠 Partially realistic — printed prescriptions are achievable; handwritten accuracy is uncertain and must be shown honestly through confidence scores. |
-| **Dependencies & challenges** | Handwriting quality, brand vs. generic medicine names, image privacy, API cost. **The system never prescribes medicines or makes clinical decisions on its own.** |
-| **Fallback** | Extract text only, pre-fill the existing prescription form, and require the doctor to correct and confirm every field. |
+Full details: **[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)** and each requirement's limits in its folder (for example [R1/LIMITATIONS.md](R1/LIMITATIONS.md)).
 
 ---
 
 ## 🗺️ Future Roadmap
 
+- [ ] **Recorded-audio evaluation** of speech recognition in Telugu, Hindi and English.
 - [ ] **ABDM sandbox integration** — register as an HIU, implement consent requests and FHIR data transfer in `sandbox-provider.ts`.
-- [ ] **ABHA-based sign-in** and OTP verification.
-- [ ] Healthcare Conversational AI, Daily Health Tracker and Prescription Intelligence (above).
+- [ ] **ABHA-based sign-in** and OTP verification; password reset; doctor registration verification.
+- [ ] Health questions mode on top of a pretrained LLM with curated sources and strict guardrails (no diagnosis, no dosing).
+- [ ] Prescription photo reading with confidence scores and mandatory doctor confirmation.
 - [ ] Automatic language detection and more Indian languages.
 - [ ] Facility workflow to confirm appointment requests; real facility directory (Health Facility Registry).
-- [ ] Doctor registration verification; password reset.
-- [ ] PostgreSQL deployment and scale-out for the voice agent (TURN servers, multiple workers).
-- [ ] Validated LOINC/SNOMED codes and ABDM FHIR profile conformance.
+- [ ] Scale-out for the voice agent (TURN servers, multiple workers); validated LOINC/SNOMED codes and ABDM FHIR profiles.
 
 ---
 
 ## 👥 Team and Acknowledgements
 
-**Team**
-- **Chintagada Harshini** — [@chintagadaharshini](https://github.com/chintagadaharshini)
-- **Rakesh Kalluri** — [@Rocky132123](https://github.com/Rocky132123)
-- **Vishnu Priya Jami**
-- **Praneeth Patnala**
-- **Kanishk Ippili**
-<!-- Add the other team members here (name — role — GitHub link). -->
+**Team:** `HWA26-RKBB` (names withheld for blind evaluation).
 
 **Built with** — [Pipecat](https://github.com/pipecat-ai/pipecat) (real-time voice pipeline) · [Sarvam AI](https://www.sarvam.ai/) (Saaras speech-to-text and Bulbul text-to-speech) · [Groq](https://groq.com/) (LLM inference) · [Next.js](https://nextjs.org/) · [Prisma](https://www.prisma.io/).
 
